@@ -7,3 +7,5 @@
 
 算法？
 
+# 参考文件
+1. [Android's Graphics Buffer Management System (Part II: BufferQueue)](https://www.codeproject.com/Articles/990983/Androids-Graphics-Buffer-Management-System-Part-II)
