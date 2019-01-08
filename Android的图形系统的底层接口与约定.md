@@ -158,16 +158,21 @@ gralloc模块有6个基本功能：
 
 一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
-# HWComposer 1.0的约定与实现
+# HWComposer 1.0的接口与约定
 
-# Framebuffer Device的约定与实现
+# Framebuffer Device的接口与约定
 
-EGL/OpenGLES Android extension 
+# EGL/OpenGLES Android extension 
 
 约定。有限状态机。用途。 
 
 有限状态机图。本地的。C/S模式的。FBO用途的。 
 
+# VSYNC的接口与约定
+
+在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
+1. [VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)
+1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync)
