@@ -58,7 +58,7 @@ Android本地资源接口(native_handle_t)，声明于native_handle.h，用于�
 
 ### Buffer的管理 
 
-Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于gralloc.h。gralloc模块就是对Buffer资源的管理模块。该模块也是很通常地分为两个部分：gralloc_module_t(继承自hw_module_t) / alloc_device_t(继承自hw_device_t)。后面对gralloc模块的表述，是指整体功能，不区分具体哪个类。 
+Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于gralloc.h。gralloc模块就是对Buffer资源的管理模块，参加文档[1]。该模块也是很通常地分为两个部分：gralloc_module_t(继承自hw_module_t) / alloc_device_t(继承自hw_device_t)。后面对gralloc模块的表述，是指整体功能，不区分具体哪个类。 
 
 ### 同步机制 
 
