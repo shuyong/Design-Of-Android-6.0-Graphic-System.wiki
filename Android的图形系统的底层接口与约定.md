@@ -168,9 +168,9 @@ gralloc模块有6个基本功能：
 
 有限状态机图。本地的。C/S模式的。FBO用途的。 
 
-# VSYNC的接口与约定
+# VSYNC信号的接口与约定
 
-在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了，但术语被保留了下来。一个明显的例子就是VSYNC到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送内容过来吧:hamburger:。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+对于VSYNC信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了，但术语被保留了下来。一个明显的例子就是VSYNC信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
