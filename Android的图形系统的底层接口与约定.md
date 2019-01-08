@@ -8,13 +8,15 @@ Android系统大致可以分成上下两个部分。上部是和硬件无关的�
 * Android HAL提供了C/C++层面，下面是一个基于厂商的特定实现。 
 * 大多数基于特定厂商的硬件的设备操控的实现都是在Android HAL中完成，而不是在设备驱动程序中完成，其中一个原因就是：设备驱动程序（开源许可证GPL）和HAL（Apache许可证）之间的许可证差异。所以，HAL的设计可以为厂商提供更多的抽象级别的接口和知识产权保护。 
 
-稳定，扩展接口，后向兼容。编程语言兼容。
+在Android系统的进化过程中，HAL一直尽可能地保持着稳定。旧接口一般不会修改，而是通过扩展新接口方式保证后向兼容。而且，HAL还要求保证C/C++编程语言兼容。因为从Linux设备驱动到底层的接口库，还有EGL/OpenGLES，都是C语言的函数接口。而Android framework是用C++编程。所以为了保证从上到下调用无碍，又要体现面向对象的编程思想，HAL采用了很多C/C++混编的技巧。其中最典型的技巧就是用C语言结构(struct)头部一致性实现单继承，再用函数指针做结构成员实现接口(interface)类，而该接口(interface)类在C++的环境里可以被实现类继承，并实现其中的接口。而且该C++的实现类还可以在C语言的代码库里，例如EGL/OpenGLES，被调用到。上下通畅无碍，这是很值得借鉴的编程经验。
+
+相比之下，Android framework层的代码变动就大很多。典型的就是Graphic相关的类，例如GraphicBuffer类和Surface类，为了增加新功能和优化显示效率，基本上Android每一个大版本的升级都会有大变动。这为代码复用带来了很大的麻烦。
 
 因此，我们不但要知道HAL所实现的功能的目标，还需要知道HAL完成功能所需要的条件。这些条件，不但包括调用的参数的定义和范围，还包括调用对象的有限状态机，对象间的序列图和协作图，以及各种假设。只有了解了这些，才可以更好地了解Android系统的工作方式，以及更好地复用Android系统的代码。
 
-## Android的图形系统的底层接口(interface)的代码分布 
+## Android的图形系统的底层接口(interface)类的代码分布 
 
-Android的图形系统的底层接口(interface)的声明所涉及到头文件并不多：
+Android的图形系统的底层接口(interface)类的声明所涉及到头文件并不多：
 ``` 
 * hardware/libhardware/include/hardware/fb.h 
 * hardware/libhardware/include/hardware/gralloc.h 
@@ -176,7 +178,7 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 # 小结
 
-* 面向framework，用GraphicBuffer类实现ANativeWindowBuffer接口，用Surface实现ANativeWindow接口。
+* 面向framework，用GraphicBuffer类实现ANativeWindowBuffer接口，用Surface类实现ANativeWindow接口。
 * 面向Graphic Server，用Composer实现合成器设备(hwc_composer_device_1_t)接口，用FrameBufferDevice类实现帧缓冲设备(framebuffer_device_t)接口。
 * VSYNC信号是Graphic Server运转的心跳(heartbeat)，或者说是trigger。
 
