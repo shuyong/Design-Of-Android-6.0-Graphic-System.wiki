@@ -1,0 +1,2 @@
+systrace?
+adb ?
