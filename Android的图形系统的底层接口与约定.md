@@ -35,7 +35,9 @@ Android的图形系统的底层接口(interface)的声明所涉及到头文件�
 
 ### HAL设备通用模型 
 
-在文件hardware.h中，声明了Android HAL对设备描述最通用的模型。设备模型被划分为模块接口(hw_module_t)和设备接口(hw_device_t)。模块接口(hw_module_t)一定会有模块方法(hw_module_methods_t)。模块方法(hw_module_methods_t)至少含有一个open()方法，以便能打开硬件设备，获得相应的设备接口(hw_device_t)。设备接口(hw_device_t)至少包含一个close()方法，以便能关闭硬件设备。 
+在文件hardware.h中，声明了Android HAL对设备描述的最通用的模型。设备模型被划分为模块接口(hw_module_t)和设备接口(hw_device_t)。模块接口(hw_module_t)一定会有模块方法(hw_module_methods_t)。模块方法(hw_module_methods_t)至少含有一个open()方法，以便能打开硬件设备，获得相应的设备接口(hw_device_t)。设备接口(hw_device_t)至少包含一个close()方法，以便能关闭硬件设备。 
+
+相关的概念和用法，见后面的类图。
 
 ### 图形系统相关设备 
 
@@ -46,17 +48,17 @@ Android的图形系统的底层会涉及到以下设备：
 
 ### 图形设备处理的对象：Buffer 
 
-从Android的图形系统底层到应用程序都会应用到的最重要的两个概念：Buffer / Window，声明于window.h。两个接口(interface)分别是：ANativeWindowBuffer(Android Native Window Buffer) / ANativeWindow(Android Native Window)，名字不言自明。这两者都继承自Android本地接口(android_native_base_t)。 
+从Android的图形系统底层到应用程序都会应用到的两个的最重要概念：Buffer / Window，声明于window.h。两个接口(interface)分别是：ANativeWindowBuffer(Android Native Window Buffer) / ANativeWindow(Android Native Window)，名字不言自明。这两者都继承自Android本地接口(android_native_base_t)。 
 
 Android本地接口(android_native_base_t)声明了引用计数接口(reference-counting interface)，可以在C语言级别实现智能指针，使得继承它的子类可以具有自我管理生命周期的功能。 
 
 Android本地资源接口(native_handle_t)，声明于native_handle.h，用于描述用文件句柄方式跨越进程边界的共享资源。ANativeWindowBuffer就是一种很典型的需要跨越进程边界的共享资源。Buffer只有跨越进程边界进行共享，才能实现zero-copy功能。所以ANativeWindowBuffer就包含有一个Buffer资源接口(buffer_handle_t，native_handle_t的别名)成员。 
 
-图形格式(format)/图形变换(transformation)算法/颜色空间(colorspace)，声明于graphics.h。 
+图形格式(format)/图形变换(transformation)算法/颜色空间(colorspace)的相关定义，声明于graphics.h。 
 
 ### Buffer的管理 
 
-Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于gralloc.h。该模块也是很通常地分为两个部分：gralloc_module_t(继承自hw_module_t) / alloc_device_t(继承自hw_device_t)。后面对gralloc模块的表述，是指整体功能，不区分具体哪个类。 
+Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于gralloc.h。gralloc模块也是对Buffer的管理模块。该模块也是很通常地分为两个部分：gralloc_module_t(继承自hw_module_t) / alloc_device_t(继承自hw_device_t)。后面对gralloc模块的表述，是指整体功能，不区分具体哪个类。 
 
 ### 同步机制 
 
@@ -66,17 +68,15 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 
 类图 
 
-有限状态机 
+有限状态机。
+
+Queue的假设。
 
 ANativeWindowBuffer / GraphicBuffer 
 
 ANativeWindow / Surface 
 
 对应关系。 
-
-代码复用。 
-
-画家/画布/桌面/出版社的比喻。 
 
 ## 实现Buffer时需要考虑的硬件因素 
 
@@ -114,11 +114,11 @@ gralloc模块有6个基本功能：
 
 除了前面介绍的参数以外，还有其他因素影响如何分配图形和图像内存，以及如何存储(内存布局)和访问图像： 
 
-*对齐(Alignment)*
+#对齐(Alignment)#
 
 再一次，不同的硬件可能施加或硬或软的内存对齐要求。不遵守硬要求将导致硬件无法执行其功能，而不遵守软要求将导致硬件的不最佳使用（通常体现在功率、发热和性能方面）。 
 
-*颜色空间，格式和内存布局(Color Space, Formats and Memory Layout)*
+#颜色空间，格式和内存布局(Color Space, Formats and Memory Layout)#
 
 这里有几种颜色空间，其中最熟悉的是YCbCr（图像）和RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些RGB编码例子包括RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr编码格式通常采用色度子采样。 
 
@@ -128,31 +128,31 @@ gralloc模块有6个基本功能：
 
 在YV12图中，Y（亮度）平面的大小等于宽度 * 高度，每个色度平面（U，V）的大小等于宽度/2 * 高度/2。这意味着宽度和高度都必须是整数。YV12还规定每个扫描线的步幅必须是16像素的倍数。因为NV12和YV12都是4:2:0次采样，对于每个2x2像素组，有4×Y样本和1×U和1×V样本。 
 
-*堆砌(Tiling)*
+#堆砌(Tiling)#
 
 如果片上系统(SoC)的硬件使用访问相邻像素块为主的算法，那么安排图像内存布局，使得相邻像素以线状布局，而不是通常的位置的布局，这可能更有效率。这称为平铺。 
 
 一些图形/图像硬件使用更精细的拼接，例如支持两种拼接大小：一组小拼接可以以某种扫描顺序排列在较大的拼接内。 
 
-*压缩(Compression)*
+#压缩(Compression)#
 
 如果生产者和消费者都是同一片上系统(SoC)的硬件组件，则其可以写和读通用的专有压缩数据格式，并动态地解压缩数据(例如，在处理像素数据之前使用芯片内的内存，通常是SRAM)。 
 
-*内存连续性(Memory Contiguity)*
+#内存连续性(Memory Contiguity)#
 
 一些较老的图像硬件模块（相机、显示器等）没有MMU或不支持分散-聚集(scatter-gather)DMA。在这种情况下，设备DMA使用指向一段物理地址连续的内存来编程。这不会影响内存布局，但肯定是gralloc在分配内存时需要注意的特定于平台的约束。 
 
-*缓冲区所有权管理(Buffer Ownership Management)*
+#缓冲区所有权管理(Buffer Ownership Management)#
 
 内存是一个共享资源。它可以在图形硬件模块和CPU之间共享，也可以在两个图形模块之间共享。如果CPU正在向图形缓冲区渲染，我们必须确保显示控制器在CPU开始读取缓冲存储器之前等待CPU完成写入。这是使用系统级同步完成的，我将在以后的博客条目中讨论。但是这种同步不足以确保显示控制器将访问存储器的一致视图。在上面的示例中，CPU写入的缓冲区的最终更新可能尚未从缓存刷新到系统内存。如果发生这种情况，显示器可能会显示图形缓冲区的错误视图。因此，我们需要某种低级的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。 
 
 对缓冲存储器（不论对于硬件还是软件，不论读还是写）的访问由Buffer的用户显式管理（这可以同步或异步完成）。这是通过锁定和解锁缓冲存储器来完成的。可以有多个线程同时具有读锁，但只有一个线程可以持有写锁。 
 
-*缓存一致性(Cache Coherence)*
+#缓存一致性(Cache Coherence)#
 
 如果软件需要访问图形缓冲区，那么CPU的读取和/或写入，需要访问正确的数据。保持缓存一致性是 Buffer的职责之一。不必要的刷新缓存，或者在一些SoC上启用总线侦听，以保持跨图形硬件和CPU的内存视图的一致性，这些行为会浪费电力，并且可能增加延迟。因此，Buffer也需要采用特定于平台的同步机制。 
 
-*在内存中锁定页面(Locking Pages in RAM)*
+#在内存中锁定页面(Locking Pages in RAM)#
 
 在CPU和图形硬件之间共享内存的另一个方面是确保在硬件使用内存页时，不会将内存页刷新到交换文件。目前在Android设备上的LINUX没有使能交换文件的配置，但使能该配置确实是可行的。lock()函数应该在内存中锁定内存页。 
 
@@ -171,6 +171,18 @@ gralloc模块有6个基本功能：
 # VSYNC信号的接口与约定
 
 对于VSYNC信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了，但术语被保留了下来。一个明显的例子就是VSYNC信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+
+# 小结
+
+* 面向framework，用GraphicBuffer类实现ANativeWindowBuffer接口，用Surface实现ANativeWindow接口。
+* 面向Graphic Server，用Composer实现合成器设备(hwc_composer_device_1_t)接口，用FrameBufferDevice类实现帧缓冲设备(framebuffer_device_t)接口。
+* VSYNC信号是Graphic Server运转的心跳(heartbeat)，或者说是trigger。
+
+代码复用。 
+
+画家/画布/桌面/出版社的比喻。 
+
+
 
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
