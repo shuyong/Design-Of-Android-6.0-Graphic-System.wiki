@@ -70,10 +70,20 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 
 类图 
 
+### 基本功能
 做为Buffer的管理模块，gralloc模块有6个基本功能： 
 * 申请alloc()/释放free()缓冲区。 
 * 锁定lock()/解锁unlock()缓冲区。锁定lock()缓冲区，意味着该缓冲区内存对于当前设备可用。当前设备将立即在内存中绘制内容。解锁unlock()缓冲区，意味着当前设备结束绘制，该缓冲区可以交给其它设备使用。 
 * 注册registerBuffer()/解除注册unregisterBuffer()缓冲区。用于跨进程的操作。当本进程得到一个别的进程已申请好的Buffer时，需要向底层系统注册registerBuffer()，以便底层系统进行相应的操作，例如映射内存，使得本进程能操作相应的Buffer。反之，当本进程不再需要该Buffer时，需要进行解除注册unregisterBuffer()操作，以便底层系统进行相应的操作，例如解除映射，对象自减计数等等，使得跨进程的Buffer对象状态一致，可以进行自我生命周期管理。 
+
+### 共享机制
+由于gralloc buffer跨多个进程共享，必须真正地跨进程共享内容和引用计数。这是一个gralloc buffer的概念，它基于文件描述符引用计数。 
+
+把gralloc buffer想像为一个文件，存在多个文件描述符共同访问同一个文件。就像kernel对待普通文件会发生什么一样，kernel用打开的文件描述符来跟踪它。要跨进程传输一个gralloc buffer，你要使用标准的kernel功能，在一个socket上传输一个文件的描述符。 
+
+因此，当一个gralloc缓存区在两个进程之间共享，每个进程都有它自己的GraphicBuffer对象，每个对象都有它自己的引用计数(refcount)，这些都是共享同一个底层的gralloc buffer（但有不同的打开着的描述符）。共享通过调用GraphicBuffer::flatten序列化和GraphicBuffer::unflatten反序列化它。 GraphicBuffer::unflatten将调用mBufferMapper.registerBuffer，以确保底层的缓存区句柄的引用计数是正确的。 
+
+当GraphicBuffer的引用计数变为零，析构函数会调用free_handle，名字为mBufferMapper.unregisterBuffer的方法，它将关闭文件描述符，从而递减gralloc buffer的引用计数。 
 
 有限状态机。
 
@@ -175,6 +185,15 @@ HWComposer 1.1 替代 Framebuffer Device
 约定。有限状态机。用途。 
 
 有限状态机图。本地的。C/S模式的。FBO用途的。 
+
+## 限制与问题
+在绘图或合成时，当我们有内容要向一个gralloc buffer绘制，我们必须用它创建一个EGLImage，并创建一个GL纹理对象包装这个EGLImage。 
+
+我们没有的好方法从一个GL纹理中取消附着gralloc buffer。一种方法是用另外一个新的gralloc buffer去附着这个EGLImage，从而释放出旧的gralloc buffer。 
+
+另一种方法是只销毁GL纹理对象（然后每次重新创建它）。 
+
+相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个OpenGL纹理，这样，当它为了它的合成绑定一个新的GraphicBuffer时，就会自动解除前一个GraphicBuffer的绑定！ 
 
 # VSYNC信号的接口与约定
 
