@@ -162,9 +162,13 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
-# HWComposer 1.0的接口与约定
+# HWComposer 1.1的接口与约定
+
+Android 7.0 HWComposer 2.0
 
 # Framebuffer Device的接口与约定
+
+HWComposer 1.1 替代 Framebuffer Device
 
 # EGL/OpenGLES Android extension 
 
