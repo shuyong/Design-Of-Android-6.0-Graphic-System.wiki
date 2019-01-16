@@ -222,11 +222,3 @@ HWComposer 1.1 替代 Framebuffer Device
 1. [Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)
  
 
- 
-
- 
-
-Android Sync 
-
-https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf 
-
