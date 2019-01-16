@@ -10,7 +10,7 @@ Android系统大致可以分成上下两个部分。上部是和硬件无关的�
 
 在Android系统的进化过程中，HAL一直尽可能地保持着稳定。旧接口一般不会修改，而是通过扩展新接口方式保证后向兼容。而且，HAL还要求保证C/C++编程语言兼容。因为从Linux设备驱动到底层的接口库，还有EGL/OpenGLES，都是C语言的函数接口。而Android framework是用C++编程。所以为了保证从上到下调用无碍，又要体现面向对象的编程思想，HAL采用了很多C/C++混编的技巧。其中最典型的技巧就是用C语言结构(struct)头部一致性实现单继承，再用函数指针做结构成员实现接口(interface)类，而该接口(interface)类在C++的环境里可以被实现类继承，并实现其中的接口。而且该C++的实现类还可以在C语言的代码库里，例如EGL/OpenGLES，被调用到。上下通畅无碍，这是很值得借鉴的编程经验。
 
-相比之下，Android framework层的代码变动就大很多。典型的就是Graphic相关的类，例如GraphicBuffer类和Surface类，为了增加新功能和优化显示效率，基本上Android每一个大版本的升级都会有大变动。这为代码复用带来了很大的麻烦。
+相比之下，Android framework层的代码变动就大很多。典型的就是Graphic相关的类，例如GraphicBuffer类和Surface类，为了增加新功能和优化显示效率，基本上Android每一个大版本的升级都会有大变动。这为代码复用带来了很大的麻烦。同时，在Android的文档库里，经常将HAL的接口约定和Framework层的实现混杂在一起进行说明。这对于分析和理解Android本身的代码没有问题。但是如果要复用HAL代码而重新实现一套Framework层，要将两者区分开，也是一个挑战。
 
 因此，我们不但要知道HAL所实现的功能的目标，还需要知道HAL完成功能所需要的条件。这些条件，不但包括调用的参数的定义和范围，还包括调用对象的有限状态机，对象间的序列图和协作图，以及各种假设。只有了解了这些，才可以更好地了解Android系统的工作方式，以及更好地复用Android系统的代码。
 
@@ -64,7 +64,7 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 
 ### 同步机制 
 
-基于LINUX的原子同步机制，数据结构和函数声明于sync.h，实现于sync.c。我们需要某种OS级别的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。 
+基于LINUX的原子同步机制，数据结构和函数声明于sync.h，实现于sync.c。我们需要某种OS级别的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。关于同步机制，在后面有详细的讨论。
 
 ## Buffer的设计和基于生命周期的管理 
 
@@ -79,11 +79,11 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 ### 共享机制
 由于gralloc buffer跨多个进程共享，必须真正地跨进程共享内容和引用计数。这是一个gralloc buffer的概念，它基于文件描述符引用计数。 
 
-把gralloc buffer想像为一个文件，存在多个文件描述符共同访问同一个文件。就像kernel对待普通文件会发生什么一样，kernel用打开的文件描述符来跟踪它。要跨进程传输一个gralloc buffer，你要使用标准的kernel功能，在一个socket上传输一个文件的描述符。 
+把gralloc buffer想像为一个文件，存在多个文件描述符共同访问同一个文件。就像kernel对待普通文件会发生什么一样，kernel用打开的文件描述符来跟踪它。要跨进程传输一个gralloc buffer，你可以使用标准的kernel功能，在一个socket带外数据上传输一个文件的描述符。 
 
-因此，当一个gralloc缓存区在两个进程之间共享，每个进程都有它自己的GraphicBuffer对象，每个对象都有它自己的引用计数(refcount)，这些都是共享同一个底层的gralloc buffer（但有不同的打开着的描述符）。共享通过调用GraphicBuffer::flatten序列化和GraphicBuffer::unflatten反序列化它。 GraphicBuffer::unflatten将调用mBufferMapper.registerBuffer，以确保底层的缓存区句柄的引用计数是正确的。 
+因此，当一个gralloc缓存区在两个进程之间共享，每个进程都有它自己的GraphicBuffer对象，每个对象都有它自己的引用计数(refcount)，这些都是共享同一个底层的gralloc buffer（但有不同的打开着的描述符）。共享通过调用GraphicBuffer::flatten序列化和GraphicBuffer::unflatten反序列化它。 GraphicBuffer::unflatten将调用BufferMapper::registerBuffer，以确保底层的缓存区句柄的引用计数是正确的。 
 
-当GraphicBuffer的引用计数变为零，析构函数会调用free_handle，名字为mBufferMapper.unregisterBuffer的方法，它将关闭文件描述符，从而递减gralloc buffer的引用计数。 
+当GraphicBuffer的引用计数变为零，析构函数会调用free_handle，名字为BufferMapper::unregisterBuffer的方法，它将关闭文件描述符，从而递减gralloc buffer的引用计数。 
 
 有限状态机。
 
@@ -172,15 +172,54 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
-# HWComposer 1.1的接口与约定
+# HWComposer 的接口与约定
 
-Android 7.0 HWComposer 2.0
+从前面的文档我们了解到，Android中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在Android里的专有对象就是表面(Surface)。SurfaceFlinger实际上是使用OpenGL(GPU)来合成不同的屏幕和表面(Surface)。
+
+在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个SurfaceFlinger中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU或2D硬件合成器(Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了GPU负载，潜在地提高了性能。
+
+因此可以认为，Android硬件合成器(Hardware Composer / HWC)是一个抽象的2D合成器的软件库。它可以将GPU负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻GPU的负荷。基于HWC HAL，芯片厂商可以实现他们专有的2D合成器的软件库，其中集成了芯片平台的2D硬件合成器。
+
+如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 图形渲染的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。因此，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
+
+Hardware Composer 对象则进行另一半的工作。首先是确定使用可用硬件合成缓冲区的最有效方法：
+* Overlay planes
+* GPU composition
+* Blit/2D engine
+
+其次，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
+
+另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC事件，另一个是支持即插即用 HDMI 的热插拔事件。 
+
+类图
+
+在Android 6.0时，还是HWComposer 1.1的接口。这个版本在性能上，在同步约定上还有不完善的地方。在Android 7.0以后，将使用更新HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
 
 # Framebuffer Device的接口与约定
 
-HWComposer 1.1 替代 Framebuffer Device
+Framebuffer Device可以被认为是HWComposer 1.0。新的HWComposer 1.1接口已经替代Framebuffer Device接口。在Android代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在HWComposer 1.1 / 2.0上面。
+
+类图
 
 # EGL/OpenGLES Android extension 
+
+OpenGL ES (GLES) 定义了用于与 EGL 结合使用的图形渲染 API。EGI 是一个规定如何通过操作系统创建和访问窗口的库（要绘制纹理多边形，请使用 GLES 调用；要将渲染放到屏幕上，请使用 EGL 调用）。 
+
+OpenGL ES 定义了一个渲染图形的 API，但没有定义窗口系统。为了让 GLES 能够适合各种平台，GLES 将与知道如何通过操作系统创建和访问窗口的库结合使用。用于 Android 的库称为 EGL。如果要绘制纹理多边形，应使用 GLES 调用；如果要在屏幕上进行渲染，应使用 EGL 调用。 
+
+在使用 GLES 进行任何操作之前，需要创建一个 GL 上下文。在 EGL 中，这意味着要创建一个 EGLContext 和一个 EGLSurface。GLES 操作适用于当前上下文，该上下文通过线程局部存储访问，而不是作为参数进行传递。这意味着您必须注意渲染代码在哪个线程上执行，以及该线程上的当前上下文。 
+
+EGLSurface 
+
+EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为“pbuffer”），或由操作系统分配的窗口。EGL 窗口 Surface 通过 eglCreateWindowSurface() 调用被创建。该调用将“窗口对象”作为参数，在 Android 上，该对象可以是 SurfaceView、SurfaceTexture、SurfaceHolder 或 Surface，所有这些对象下面都有一个 BufferQueue。当您进行此调用时，EGL 将创建一个新的 EGLSurface 对象，并将其连接到窗口对象的 BufferQueue 的生产方接口。此后，渲染到该 EGLSurface 会导致一个缓冲区离开队列、进行渲染，然后排队等待消耗方使用。（术语“窗口”表示预期用途，但请注意，输出内容不一定会显示在显示屏上。） 
+
+EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调用 eglSwapBuffers() 来提交当前帧。方法名称来自传统的前后缓冲区交换，但实际实现可能会有很大的不同。 
+
+一个 Surface 一次只能与一个 EGLSurface 关联（您只能将一个生产方连接到一个 BufferQueue），但是如果您销毁该 EGLSurface，它将与该 BufferQueue 断开连接，并允许其他内容连接到该 BufferQueue。 
+
+通过更改“当前”EGLSurface，指定线程可在多个 EGLSurface 之间进行切换。一个 EGLSurface 一次只能在一个线程上处于当前状态。 
+
+要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，您可以自由地在它们之间转换。
 
 约定。有限状态机。用途。 
 
@@ -199,10 +238,109 @@ HWComposer 1.1 替代 Framebuffer Device
 
 对于VSYNC信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了，但术语被保留了下来。一个明显的例子就是VSYNC信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
+实现 VSYNC 的目标很简单：VSYNC 可将某些事件同步到显示设备的刷新周期。应用总是在 VSYNC 边界上开始绘制，而 SurfaceFlinger 总是在 VSYNC 边界上进行合成。这样可以消除卡顿，并提升图形的视觉表现。 
+
+VSYNC的接口很简单，它归属于显示设备，因此在Hardware Composer (HWC)接口提供。在HWC接口(interface)中，VSYNC接口就是一个函数指针，用于指示要为 VSYNC 实现的函数：
+```
+int (waitForVsync*) (int64_t *timestamp) 
+```
+
+LCD显示器一般的刷新率为60HZ，也就是大约16.67ms产生硬件VSYNC信号。而这个VSYNC接口关注点在于可供软件预测的时间戳。在发生 VSYNC 并返回实际 VSYNC 的时间戳之前，这个函数会处于阻塞状态。每次发生 VSYNC 时，都必须发送一条消息。客户端会以指定的间隔收到 VSYNC 时间戳，或者以 1 为间隔连续收到 VSYNC 时间戳。你必须实现最大延迟时间为 1 毫秒（建议 0.5 毫秒或更短）的 VSYNC，因此返回的时间戳必须非常准确。
+
+因为打开硬件VSYNC信号时，对手机的功耗会有影响。所以一个开发经验就是，只在必要的时候打开硬件VSYNC信号，采样并建立模型，预测硬件VSYNC信号发生的时间点，然后关闭硬件VSYNC信号，只使用软件VSYNC信号。这样对于降低手机功耗有好处。
+
+# Hardware Composer HAL / VSYNC / Fence三者的相互关系
+
+要想设计出优秀的Android图形系统，这三者必须紧密配合，才能使得图形界面输出快速和平滑。这其中，涉及到许多概念、假设和约定。
+
+## 问题的由来
+在文档[microconference]里介绍了Android系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于Android系统它是重要的讨论。
+
+同步是很重要的，因为它允许在图形和媒体管道里更好地利用并行性。通常你可以认为管道作为在一个系列上摆弄缓冲区的不同设备的集合。每个步骤都要彻底完成当前任务，在它输出缓冲区到下一步骤之前。然而，在许多情况下，在每个步骤中所需要的一些开销工作，不是严格需要有要被处理的数据。所以，在缓冲区仍然在被填充的过程中，你可以尝试并行做这些开销的步骤，例如创建缓冲区给显示器。然而，这需要有一些内部锁机制，可以让一个步骤发出信号到下一个步骤，它实际上已经完成任务的时候。步骤之间的这项协议是“同步契约”。 
+
+## 显式同步 
+
+现在的Android的“同步契约”是显式同步方式。也就是，如果用户跨进程/线程使用对象，不能假设该对象是两端自动同步的。用户要显式地调用同步框架接口，自己确保对象在两端的同步。
+
+显式同步是必需的，它提供了一种以同步方式获取和释放 Gralloc 缓冲区的机制。显式同步允许图形缓冲区的生产方和消耗方在完成对缓冲区的处理时发出信号。这允许 Android 异步地将要读取或写入的缓冲区加入队列，并且确定另一个消耗方或生产方当前不需要它们。有关详细信息，请参阅[同步框架](https://source.android.com/devices/graphics/index.html#synchronization_framework)一文。 
+
+显式同步的优点包括不同设备上的行为差异较小、对调试的支持更好，并且测试指标更完善。例如，同步框架输出可以轻松指出问题区域和根本原因，而集中于 SurfaceFlinger 的演示时间戳可以显示系统的正常流程中发生事件的时间。 
+
+该通信是通过使用同步栅栏(Fence)来完成的。在请求用于消耗或生产的缓冲区时，必须使用同步栅栏(Fence)。同步框架由三个主要构造块组成：sync_timeline、sync_pt 和 sync_fence。在文档[implement-vsync][Android Sync]中，对此有详细的说明。 
+
+同步栅栏(Fence)是 Android 图形系统的关键部分。栅栏(Fence)允许 CPU 工作与并行的 GPU 工作相互独立进行，仅在存在真正的依赖关系时才会阻塞。 
+
+例如，当应用提交在 GPU 上生成的缓冲区时，它还将提交一个栅栏(Fence)对象；该栅栏(Fence)仅在 GPU 完成写入缓冲区的操作时才会变为有信号量状态。由于真正需要 GPU 写入完成的唯一系统部分是显示设备硬件（由 HWC HAL 抽象的硬件），因此图形通道能够通过 SurfaceFlinger 将该栅栏(Fence)与缓冲区一起传递到 HWC 设备。只有在即将显示该缓冲区之前，设备才需要实际检查栅栏(Fence)是否已经变为有信号量状态。 
+
+## 为什么需要显式的“同步契约”？ 
+
+Android早期的同步契约是隐式的，并且没有很好的定义。这会造成问题，因为驱动程序编写者往往误解或着误实现同步契约，导致难以调试的问题。此外，因为契约是隐式的，并且它的实现分散在很多驱动，有些是专有的，这会让它很难修改契约以提高性能。 
+
+为了解决这些问题，Android的显式同步机制被实现了。在Android >= 4.2版本以后, 使用的是一种被标准化的栅栏(Fence)机制, 这将在所有的驱动上有统一的工作方式。同步栅栏(Fence)是一个同步的框架，允许SurfaceFlinger建立一个时间线，并在时间线上设置同步点。其它线程和驱动程序可以阻塞在一个同步点上，并将等待直到时间线计数器已经跨越了这一点。可以有多个时间线，通过各种驱动程序管理；同步接口允许从不同的时间线合并同步点。这就是SufaceFlinger和BufferQueue流程如何管理跨多个驱动程序和进程的同步契约。
+
+## 同步集成 
+
+如何将低层级同步框架与 Android 框架的不同部分(包括驱动程序)进行集成，以及彼此间如何通信？这方面有一些集成规范和参考约定。 
+
+### 集成规范 
+
+用于图形的 Android HAL 接口会遵循统一的规范，因此当文件描述符通过 HAL 接口传递时，始终会传输文件描述符的所有权。这意味着： 
+
+* 如果您从同步框架收到栅栏文件描述符，就必须将其关闭。 
+
+* 如果您将栅栏文件描述符返回到同步框架，框架将关闭它。 
+
+* 要继续使用栅栏文件描述符，您必须复制该描述符。 
+
+每当栅栏通过 BufferQueue（例如某个窗口将栅栏传递到 BufferQueue，指明其新内容何时准备就绪）时，该栅栏对象将被重命名。由于Android内核栅栏支持允许栅栏使用字符串作为名称，因此同步框架使用正在排队的窗口名称和缓冲区索引来命名栅栏（例如 SurfaceView:0）。这有助于进行调试来找出死锁的来源，因为名称会显示在 /d/sync 的输出和错误报告中。 
+
+### ANativeWindow 集成 
+
+ANativeWindow接口(interface)针对栅栏机制进行了升级，在方法 dequeueBuffer、queueBuffer 和 cancelBuffer 都具有栅栏参数。  
+
+### OpenGL ES 集成 
+
+OpenGL ES 同步集成依赖于两个 EGL 扩展： 
+
+* EGL_ANDROID_native_fence_sync。提供一种在 EGLSyncKHR 对象中包装或创建原生 Android 栅栏文件描述符的方法。 
+
+* EGL_ANDROID_wait_sync。允许 GPU 端停止而不是在 CPU 中停止，使 GPU 等待 EGLSyncKHR。这与 EGL_KHR_wait_sync 扩展基本相同（有关详细信息，请参阅相关规范）。 
+
+这些扩展可以独立使用，并由 libgui 中的编译标记控制。要使用它们，请首先实现 EGL_ANDROID_native_fence_sync 扩展以及关联的内核支持。接下来，为驱动程序添加对栅栏的 ANATIONWindow 支持，然后在 libgui 中启用支持以使用 EGL_ANDROID_native_fence_sync 扩展。 
+
+其次，在驱动程序中启用 EGL_ANDROID_wait_sync 扩展，并单独打开它。EGL_ANDROID_native_fence_sync 扩展包含完全不同的原生栅栏 EGLSync 对象类型，因此适用于现有 EGLSync 对象类型的扩展不一定适用于 EGL_ANDROID_native_fence 对象，以避免不必要的交互。 
+
+### Hardware Composer 集成 
+
+Hardware Composer 可处理三种类型的同步栅栏： 
+
+* 获取栅栏(Acquire fence)。每层(Layer)一个，在调用 HWC::set 之前设置。当 Hardware Composer 可以读取缓冲区时，该栅栏会变为有信号状态。 
+
+* 释放栅栏(Release fence)。每层(Layer)一个，在 HWC::set 中由驱动程序填充。当 Hardware Composer 完成对缓冲区的读取时，该栅栏会变为有信号状态，以便框架可以再次开始将该缓冲区用于特定层。 
+
+* 退出栅栏(Retire fence)。整个图形框架就一个，每次调用 HWC::set 时由驱动程序填充。HWC::set 操作会覆盖所有的层，并且当所有层的 HWC::set 操作完成时会变成有信号状态并通知框架。当在屏幕上进行下一设置操作时，退出栅栏将变为有信号状态。 
+
+退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着发生HW VSYNC信号的时间点。用此时间戳可以校验SW VSYNC的偏差。
+
+## HWC2 中的更改 
+
+同步栅栏紧密集成到 HWC2 中，并且按以下类别进行划分： 
+* 获取栅栏(Acquire fence)会与输入缓冲区一起传递到 setLayerBuffer 和 setClientTarget 调用。这些栅栏表示正在等待写入缓冲区，并且必须在 HWC 客户端或设备尝试从关联缓冲区读取数据以执行合成之前变为有信号量状态。  
+
+* 释放栅栏(Release fence)在调用 presentDisplay 之后使用 getReleaseFences 调用进行检索，并与将在下一次合成期间被替换的缓冲区一起传回至应用。这些栅栏表示正在等待从缓冲区读取数据，并且必须在应用尝试将新内容写入缓冲区之前变为有信号量状态。 
+
+* 退出栅栏(Retire fence)作为对 presentDisplay 的调用的一部分返回，每帧一个，说明该帧的合成何时完成，或者何时不再需要上一帧的合成结果。对于物理显示设备，这是当前帧显示在屏幕上之时，而且还可以解释为在其之后可以再次安全写入客户端目标缓冲区（如果适用）的时间。对于虚拟显示设备，这是可以安全地从输出缓冲区读取数据的时间。 
+
+HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大的改变。 
+
+在 HWC v1.x 中，释放栅栏(Release fence)和退出栅栏(Retire fence)是推测性的。在帧 N 中检索到的缓冲区的释放栅栏或显示设备的退出栅栏不会先于在帧 N + 1 中检索到的栅栏变为有信号量状态。换句话说，该栅栏的含义是“不再需要你为帧 N 提供的缓冲区内容”。这是推测性的，因为在理论上，SurfaceFlinger 在帧 N 之后的一段不确定的时间内可能无法再次运行，这将使得这些栅栏在该时间段内不会变为有信号量状态。 
+
+在 HWC 2.0 中，释放栅栏(Release fence)和退出栅栏(Retire fence)是非推测性的。在帧 N 中检索到的释放栅栏或退出栅栏，将在相关缓冲区的内容替换帧 N - 1 中缓冲区的内容后立即变为有信号量状态，或者换句话说，该栅栏的含义是“你为帧 N 提供的缓冲区内容现在已经替代以前的内容”。这是非推测性的，因为在硬件呈现此帧的内容之后，该栅栏应该在 presentDisplay 被调用后立即变为有信号量状态。 
+
 # 小结
 
 * 面向framework，用GraphicBuffer类实现ANativeWindowBuffer接口，用Surface类实现ANativeWindow接口。
-* 面向Graphic Server，用Composer实现合成器设备(hwc_composer_device_1_t)接口，用FrameBufferDevice类实现帧缓冲设备(framebuffer_device_t)接口。
+* 面向Graphic Server，用Composer实现合成器设备(hwc_composer_device_1_t)接口，用FrameBufferSurface类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
 * VSYNC信号是Graphic Server运转的心跳(heartbeat)，或者说是trigger。
 
 代码复用。 
@@ -215,6 +353,7 @@ HWComposer 1.1 替代 Framebuffer Device
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
 1. [VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)
 1. [The Android Graphics microconference](https://lwn.net/Articles/569704/)
+1. [Hardware Composer 2.0](https://blog.linuxplumbersconf.org/2016/ocw//system/presentations/4185/original/LPC%20HWC%202.0%20&%20drm_hwcomposer%20.pdf)
 1. [Android Hwcomposer on KMS](https://www.slideshare.net/linaroorg/kms-hwcomposer)
 1. [Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)
 1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync) 
