@@ -254,7 +254,7 @@ LCD显示器一般的刷新率为60HZ，也就是大约16.67ms产生硬件VSYNC�
 
 因为打开硬件VSYNC信号时，对手机的功耗会有影响。所以一个开发经验就是，只在必要的时候打开硬件VSYNC信号，采样并建立模型，预测硬件VSYNC信号发生的时间点，然后关闭硬件VSYNC信号，只使用软件VSYNC信号。这样对于降低手机功耗有好处。
 
-# Hardware Composer HAL / VSYNC / Fence三者的相互关系
+# HWC / VSYNC / Fence三者的相互关系
 
 要想设计出优秀的Android图形系统，这三者必须紧密配合，才能使得图形界面输出快速和平滑。这其中，涉及到许多概念、假设和约定。
 
@@ -328,6 +328,13 @@ Hardware Composer 可处理三种类型的同步栅栏：
 * 退出栅栏(Retire fence)。整个图形框架就一个，每次调用 HWC::set 时由驱动程序填充。HWC::set 操作会覆盖所有的层，并且当所有层的 HWC::set 操作完成时会变成有信号状态并通知框架。当在屏幕上进行下一设置操作时，退出栅栏将变为有信号状态。 
 
 退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着发生HW VSYNC信号的时间点。用此时间戳可以校验SW VSYNC的偏差。
+
+这就是Android文档里提到关于VSYNC信号的软件锁相回路 (PLL)算法：
+* 绘图操作和HWC合成都是由VSYNC信号驱动。
+* HW VSYNC信号太耗电，所以不常开而需要SW VSYNC。
+* SW VSYNC和实际硬件情况总是会有偏差，需要校准。
+* 退出栅栏(Retire fence)上的时间戳代表着发生HW VSYNC信号的时间点。用此时间戳可以校验SW VSYNC的偏差。
+* 即使没有来自HW VSYNC信号，用软件定时产生的模拟VSYNC信号，用Fence时间戳校准的方法也可以得到一个可用的SW VSYNC的模型。
 
 ## HWC2 中的更改 
 
