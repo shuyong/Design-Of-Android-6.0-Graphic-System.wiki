@@ -10,39 +10,43 @@
 
 # 基于接口(interface)的设计
 
-IConsumerListener
-IDisplayEventConnection
-IGraphicBufferAlloc
-IGraphicBufferConsumer
-IGraphicBufferProducer
-IProducerListener
-ISurfaceComposerClient
-ISurfaceComposer
+跨越进程/线程的接口(interface)
+* IConsumerListener
+* IDisplayEventConnection
+* IGraphicBufferAlloc
+* IGraphicBufferConsumer
+* IGraphicBufferProducer
+* IProducerListener
+* ISurfaceComposerClient
+* ISurfaceComposer
 
 Surface Client / Server Component Diagram
-IGraphicBufferProducer
-ISurfaceComposerClient
-ISurfaceComposer
-IDisplayEventConnection
+* IGraphicBufferProducer
+* ISurfaceComposerClient
+* ISurfaceComposer
+* IDisplayEventConnection
 
 BufferQueue Component Diagram
-IGraphicBufferProducer
-IGraphicBufferConsumer
-IGraphicBufferAlloc
-IProducerListener
-IConsumerListener
-Surface
-ANativeWindow
-GraphicBuffer
-ANativeWindowBuffer
+* IGraphicBufferProducer
+* IGraphicBufferConsumer
+* IGraphicBufferAlloc
+* IProducerListener
+* IConsumerListener
+* Surface
+* ANativeWindow
+* GraphicBuffer
+* ANativeWindowBuffer
 
 VSYNC Component Diagram
-IDisplayEventConnection
-ISurfaceComposer
+* IDisplayEventConnection
+* ISurfaceComposer
 
 Surface / Layer Component Diagram???
+
 SurfaceFlinger Component Diagram
+
 from SurfaceFlingerConsumer to FramebufferSurface Component Diagram???
+
 from Surface to FramebufferSurface Component Diagram???
 
 # 内容的流动与同步栅栏
