@@ -66,7 +66,7 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 
 基于LINUX的原子同步机制，数据结构和函数声明于sync.h，实现于sync.c。我们需要某种OS级别的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。关于同步机制，在后面有详细的讨论。
 
-# Buffer的设计和基于生命周期的管理 
+# Buffer的设计 
 
 类图 
 
@@ -85,15 +85,6 @@ Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于g
 
 当GraphicBuffer的引用计数变为零，析构函数会调用free_handle，名字为BufferMapper::unregisterBuffer的方法，它将关闭文件描述符，从而递减gralloc buffer的引用计数。 
 
-有限状态机。
-
-Queue的假设。
-
-ANativeWindowBuffer / GraphicBuffer 
-
-ANativeWindow / Surface 
-
-对应关系。 
 
 ## 实现Buffer时需要考虑的硬件因素 
 
@@ -172,11 +163,25 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
+# Buffer基于生命周期的管理
+
+有限状态机。
+
+Queue的假设。
+
+ANativeWindowBuffer / GraphicBuffer 
+
+ANativeWindow / Surface 
+
+对应关系。 
+
+与EGL/OpenGLES的关系。
+
 # HWComposer 的接口与约定
 
 从前面的文档我们了解到，Android中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在Android里的专有对象就是表面(Surface)。SurfaceFlinger实际上是使用OpenGL(GPU)来合成不同的屏幕和表面(Surface)。
 
-在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个SurfaceFlinger中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU或2D硬件合成器(Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了GPU负载，潜在地提高了性能。
+在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个SurfaceFlinger中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU或2D硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了GPU负载，潜在地提高了性能。
 
 因此可以认为，Android硬件合成器(Hardware Composer / HWC)是一个抽象的2D合成器的软件库。它可以将GPU负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻GPU的负荷。基于HWC HAL，芯片厂商可以实现他们专有的2D合成器的软件库，其中集成了芯片平台的2D硬件合成器。
 
