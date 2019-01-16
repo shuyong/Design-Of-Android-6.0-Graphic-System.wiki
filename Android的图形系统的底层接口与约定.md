@@ -214,4 +214,19 @@ HWComposer 1.1 替代 Framebuffer Device
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
 1. [VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)
-1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync)
+1. [The Android Graphics microconference](https://lwn.net/Articles/569704/)
+1. [Android Hwcomposer on KMS](https://www.slideshare.net/linaroorg/kms-hwcomposer)
+1. [Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)
+1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync) 
+1. [Synchronization framework](https://source.android.com/devices/graphics/index.html#synchronization_framework)
+1. [Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)
+ 
+
+ 
+
+ 
+
+Android Sync 
+
+https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf 
+
