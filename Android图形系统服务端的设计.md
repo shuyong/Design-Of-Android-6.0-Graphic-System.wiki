@@ -1,4 +1,21 @@
 # SurfaceFlinger的设计
+
 # 基于模式(pattern)的设计
+
+对象分为主动对象和被动对象，主动对象内部包含一个线程，可以自动完成动作或改变状态，而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
+
+* SurfaceFlinger
+* DispSyncThread
+* EventControlThread
+* EventThread
+
+pattern
+* Thread Pool
+* Command Pattern
+* Active Object
+* Half-Sync/Half-Async
+
 # 算法
 合成流程中的算法
+
+如果超时了怎么办？
