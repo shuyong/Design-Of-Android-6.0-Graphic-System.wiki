@@ -53,6 +53,7 @@ from Surface to FramebufferSurface Component Diagram???
 
 图形和媒体管道可以认为是一条挂载着多个摆弄缓冲区(Buffer)的设备的流水线。在这条流水线上，有的设备，典型的有GPU，在不同的地点上还多次被使用。
 内容(content)做为乘客(passenger)，是如何在流水线里移动的？
+举例，A/B/C三个窗口？
 
 
 协作图
