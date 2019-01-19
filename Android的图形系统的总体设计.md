@@ -48,10 +48,6 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 在多线程编程中，把对象分为主动对象(Active Object)和被动对象(Passive Object)。主动对象内部包含一个线程，可以自动完成动作或改变状态。而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
 
-换个角度看，一个主动对象会分两个部分：
-* 线程循环部分，完成该对象的设计目标。
-* 对外接口部分，外届可以从这些接口中得到或修改内部状态。
-
 在 SurfaceFlinger 代码中总共有5个主动对象类，全部都涉及 VSYNC 信号的处理：
 * SurfaceFlinger : HW VSYNC 信号的采集方，以及 SW VSYNC 事件之一(VSYNC-sf)的处理方。
 * VSyncThread : 虚拟 VSYNC 信号生成器。因为现在的移动设备都能产生 HW VSYNC 信号，所以很少会用到这个类。所以本文不会分析这个类。
@@ -104,7 +100,142 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 ![VSYNC Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/VSYNC%20Component%20Diagram.svg)
 
-消息的流动
+### 消息的流动
+
+因为封装了线程，换个角度看，一个主动对象会分两个部分：
+* 线程循环部分，完成该对象的设计目标。
+* 对外接口部分，外届可以从这些接口中得到或修改内部状态。
+
+在对于 VSYNC 信号的处理过程中，各个线程和各个相关类就互相牵扯，在一个主动类里的线程循环部分调用另外一个主动对象的对外接口部分，这是很频繁的事情。这也因此完成了线程间的信息传递。在上面的协作图顺着信号传递的路径走，才能比较容易理解 VSYNC 模块的设计。
+
+做为 HW VSYNC 的开关，EventControlThread类的接口很简单，也分成内外两个部分。
+```
+HW VSYNC enable/disable
+
+EventControlThread outside portion:
+called from other thread:
+EventControlThread::setVsyncEnabled(true/false)
+
+EventControlThread inside portion:
+00) EventControlThread::threadLoop()
+  01) SurfaceFlinger::eventControl(HWC_DISPLAY_PRIMARY);
+    02) HWComposer::eventControl()
+      03) // Use HW VSYNC signal
+      03) hwc_composer_device_1::eventControl()
+      03) // Or use Fake VSYNC signal
+      03) HWComposer::VSyncThread::setEnabled()
+```
+
+在 HW VSYNC 线程，对于 HW VSYNC 信号的接收路径如下：
+1. HWComposer
+2. SurfaceFlinger
+3. DispSync
+4. DispSyncThread
+
+代码调用流程如下：
+```
+HW VSYNC signal path
+
+HW VSYNC thread: HW VSYNC signal / hwc_procs interface implemented in HWC module
+00) hwc_procs_t::vsync(timestamp) == HWComposer::hook_vsync(timestamp)
+  01) HWComposer::vsync(timestamp)
+    02) SurfaceFlinger::onVSyncReceived(timestamp)
+      03) DispSync::addResyncSample(timestamp)
+        04) DispSync::updateModelLocked()
+          05) DispSyncThread::updateModel(mPeriod, mPhase)
+      03) SurfaceFlinger::enableHardwareVsync(timestamp)
+        04) DispSync::beginResync()
+        04) EventControlThread::setVsyncEnabled(true)
+
+HWComposer::VSyncThread: Fake VSYNC signal
+00) HWComposer::VSyncThread::threadLoop(timestamp)
+  01) mHwc.mEventHandler.onVSyncReceived(timestamp) == SurfaceFlinger::onVSyncReceived(timestamp)
+    02) SurfaceFlinger::onVSyncReceived(timestamp)
+      03) DispSync::addResyncSample(timestamp)
+        04) DispSync::updateModelLocked()
+          05) DispSyncThread::updateModel(mPeriod, mPhase)
+      03) SurfaceFlinger::enableHardwareVsync(timestamp) 
+        04) DispSync::beginResync()
+        04) EventControlThread::setVsyncEnabled(true)
+```
+
+在DispSyncThread，发送 SW VSYNC 信号流程如下：
+1. DispSyncThread
+2. DispSync::Callback(可以注册多个带带相位偏移的发生源)
+3. DispSyncSource(两个带相位偏移的发生源：vsyncSrc & sfVsyncSrc)
+4. EventThread(两个带相位偏移的发生源线程。mEventThread & mSFEventThread)
+
+代码调用流程如下：
+```
+SW VSYNC trigger
+DispSync thread:
+00) DispSyncThread::threadLoop()
+  01) DispSyncThread::fireCallbackInvocations()
+    02) DispSync::Callback::onDispSyncEvent(nsecs_t when)
+      03) DispSyncSource::onDispSyncEvent(nsecs_t when) -> (vsyncSrc & sfVsyncSrc)
+        04) EventThread::onVSyncEvent(nsecs_t timestamp) -> (mEventThread & mSFEventThread)
+          05) mVSyncEvent[0].header.type = DisplayEventReceiver::DISPLAY_EVENT_VSYNC;
+          05) mVSyncEvent[0].header.id = 0;
+          05) mVSyncEvent[0].header.timestamp = timestamp;
+          05) mVSyncEvent[0].vsync.count++;
+```
+
+在EventThread(mEventThread & mSFEventThread)，发送带相位偏移的 SW VSYNC ("VSYNC-app" & "VSYNC-sf") 事件流程如下：
+1. EventThread
+2. DisplayEventReceiver
+3. BitTube
+
+代码调用流程如下：
+```
+Event thread(mEventThread & mSFEventThread):
+00) EventThread::threadLoop()
+  01) EventThread::waitForEvent()
+    02) EventThread::Connection::postEvent()
+      03) DisplayEventReceiver::sendEvents()
+        04) BitTube::sendObjects()
+          05) BitTube::write()
+            06) ::send()
+```
+
+回到上面的协作图，从类的继承关系看，最终是客户端的DisplayEventReceiver::getEvents()方法收到了"VSYNC-app"或"VSYNC-sf"事件：
+```
+Server side
+EventThread::Connection --|> BnDisplayEventConnection --|> IDisplayEventConnection
+
+Client side
+IDisplayEventConnection <|-- BpDisplayEventConnection <--- DisplayEventReceiver
+
+Server side                                                      Client side
+DisplayEventReceiver::sendEvents() --(cross process / thread)--> DisplayEventReceiver::getEvents()
+```
+
+对于 SurfaceFlinger 主线程，也是使用 MessageQueue 类引用 IDisplayEventConnection 接口获得"VSYNC-sf"事件。
+```
+mEventQueue.setEventThread(mSFEventThread);
+```
+
+MessageQueue 对象接收和发送"VSYNC-sf"事件的代码调用流程如下：
+```
+Main Thread: MessageQueue as server side
+00) MessageQueue::cb_eventReceiver()
+  01) MessageQueue::eventReceiver()
+    02) MessageQueue::Handler::dispatchInvalidate()
+      03) Looper::sendMessage(MessageQueue::INVALIDATE)
+```
+
+在下一次事件接收循环里，SurfaceFlinger 主线程接收"VSYNC-sf"事件的代码调用流程如下：
+```
+Main Thread: SurfaceFlinger as client side
+00) SurfaceFlinger::run()
+  01) SurfaceFlinger::waitForEvent()
+    02) MessageQueue::waitMessage()
+      03) Looper::pollOnce(-1)
+        04) epoll_wait
+        04) MessageQueue::Handler::handleMessage(MessageQueue::INVALIDATE)
+          05) SurfaceFlinger::onMessageReceived(MessageQueue::INVALIDATE)
+```
+
+至此，就完成了HW VSYNC信号向 SW VSYNC 信号的转换和发射，以及 VSYNC 信号的最终用户(app & sf)的接收过程。
 
 ## DispSync 
 
