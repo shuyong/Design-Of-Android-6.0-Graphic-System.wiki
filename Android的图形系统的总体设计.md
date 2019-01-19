@@ -44,39 +44,62 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 ## 总体的设计
 
-对象分为主动对象和被动对象，主动对象内部包含一个线程，可以自动完成动作或改变状态，而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
+### 涉及的类与线程
 
-SurfaceFlinger
-DispSyncThread
-EventControlThread
-EventThread
+在多线程编程中，把对象分为主动对象(Active Object)和被动对象(Passive Object)。主动对象内部包含一个线程，可以自动完成动作或改变状态。而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
 
-class VSyncThread : 虚拟VSYNC事件生成器
+在 SurfaceFlinger 代码中总共有5个主动对象类，全部都涉及 VSYNC 信号的处理：
+* SurfaceFlinger : HW VSYNC 信号的采集方，以及 SW VSYNC 事件之一(VSYNC-sf)的处理方。
+* VSyncThread : 虚拟 VSYNC 信号生成器。因为现在的移动设备都能产生 HW VSYNC 信号，所以很少会用到这个类。所以本文不会分析这个类。
+* DispSyncThread : 由 DispSync 模型控制的线程类。用途是周期性产生标准的 SW VSYNC 信号，并且根据"EventThread"对象实例注册的相位偏移量，为"EventThread"对象实例发送可用的带相位偏移 SW VSYNC 事件。
+* EventControlThread : VSYNC 信号开关。只有一个对外的setVsyncEnabled()方法。
+* EventThread : 向"DispSyncThread"对象实例注册的相位偏移量，给外界提供带相位偏移 SW VSYNC 事件的类。
 
-class DispSyncThread: 使用DispSync模型
-class EventControlThread: Vsync信号开关
-class EventThread : public Thread, private VSyncSource::Callback {}
-  vsyncSrc   -> "app" -> mEventThread   -> 生成VSYNC-app信号
-  sfVsyncSrc -> "sf"  -> mSFEventThread -> 生成VSYNC-sf信号
+下图是 EventControlThread 类图：
 
-DispSync
-DispSync 维护显示设备基于硬件的周期性 VSYNC 事件的模型，并使用该模型在硬件 VSYNC 事件的特定相位偏移处执行周期性回调。
-在Android系统中,只有一个DispSync。
+![Event Control Thread Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Event%20Control%20Thread%20Class%20Diagram.svg)
 
-DispSyncSource
-用DispSync模型实现VsyncSource接口。会callback到其相应的EventThread。vsyncSrc/sfVsyncSrc
+下图是 DispSyncThread 类图：
 
-EventThread
-VSYNC event处理线程。在系统中有两个EventThread(mEventThread/mSFEventThread)，一个用于VSYNC-app，另一个用于VSYNC-sf。其记录App和SurfaceFlinger的requestnextVsync()请求。EventThread线程因此给App和SurfaceFlinger发送VSYNC event。
+![DispSyncThread Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSyncThread%20Class%20Diagram.svg)
 
-MessageQueue
-主要处理surfaceflinger的Vsync请求和发送VSYNC事件给surfaceFlinger。只有一个MessageQueue -> mSFEventThread。
+下图是 EventThread 类图：
 
+![Event Thread Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Event%20Thread%20Class%20Diagram.svg)
 
+在 SurfaceFlinger 进程里大约有7个线程，全部都涉及 VSYNC 信号的处理：
+* HW VSYNC Thread : HWC的回调接口，由 SurfaceFlinger 对象实现。回调方法被调用时的环境，也许是在主线程里，也许在单独线程里，由 HWC 的底层实现决定。这里假定为有一个单独线程。
+* VSyncThread : 虚拟 VSYNC 信号生成线程。该类只有一个对象实例。因为现在硬件大多数都有 HW VSYNC 信号，所以这个线程不会被启动。所以本文不会分析这个流程。
+* DispSyncThread : 由 DispSync 模型控制的线程。该类只有一个对象实例。
+* EventControlThread : VSYNC 信号开关线程。该类只有一个对象实例。
+* EventThread : 给外界提供带相位偏移 SW VSYNC 事件的线程。该类有两个对象实例，一个线程提供一种 SW VSYNC 事件。
+  * mEventThread : 给外界提供"VSYNC-app"事件。在Android文档里，这个事件又称为"VSYNC"事件。
+  * mSFEventThread : 给外界提供"VSYNC-sf"事件。在Android文档里，这个事件又称为"SF VSYNC"事件。
+* Main Thread : SurfaceFlinger 对象，只有一个实例。接收"VSYNC-sf"事件，触发合成操作。
 
+另外，还有3个重要的类：
+* DispSync : 为显示设备维护基于硬件的周期性 VSYNC 事件的模型，并使用该模型在硬件 VSYNC 事件的特定相位偏移处周期性执行回调。在 SurfaceFlinger 进程里只有一个对象实例。
+* DispSyncSource : 桥接类型的类，是VsyncSource接口(interface)的实现。该类用于桥接DispSyncThread线程和EventThread线程。有两个对象实例：
+  * vsyncSrc : 为mEventThread提供"VSYNC-app"事件。
+  * sfVsyncSrc : 为mSFEventThread提供"VSYNC-sf"事件。
+* MessageQueue : 从mSFEventThread注册回调函数，将"VSYNC-sf"事件发送给 surfaceflinger 主线程。
 
-类图
-协作图
+下图是 DispSync 类图：
+
+![DispSync Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync%20Class%20Diagram.svg)
+
+下图是 DispSyncSource 类图：
+
+![DispSyncSource Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSyncSource%20Class%20Diagram.svg)
+
+下图是 MessageQueue 类图：
+
+![MessageQueue Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Message%20Queue%20Class%20Diagram.svg)
+
+下图是涉及VSYNC信号的各个类的协作图：
+
+![VSYNC Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/VSYNC%20Component%20Diagram.svg)
+
 消息的流动
 
 ## DispSync 
@@ -91,7 +114,7 @@ DispSync 流程见下图：
 
 DispSync 具有以下特点： 
 * 参考。HW_VSYNC_0。 
-* 输出。VSYNC 和 SF VSYNC。 
+* 输出。VSYNC 和 SF VSYNC。在代码和Systrace的输出中，这两个事件名分别为"VSYNC-app" / "VSYNC-sf"。
 * 反馈。来自 Hardware Composer 的退出栅栏(Retire fence)有信号状态的时间戳。  
 
 ## VSYNC 偏移 
@@ -104,12 +127,12 @@ DispSync 具有以下特点：
 
 VSYNC 偏移的结果是具有相同周期和偏移相位的三个信号： 
 * HW_VSYNC_0。显示设备开始显示下一帧。 
-* VSYNC。应用读取输入内容并生成下一帧。 
-* SF VSYNC。SurfaceFlinger 开始为下一帧进行合成。 
+* VSYNC。应用读取输入内容并生成下一帧。在代码和Systrace的输出中，该事件名为"VSYNC-app"。
+* SF VSYNC。SurfaceFlinger 开始为下一帧进行合成。 在代码和Systrace的输出中，该事件名为"VSYNC-sf"。
 
 通过 VSYNC 偏移，SurfaceFlinger 接收缓冲区并合成帧，而应用处理输入内容并渲染帧，所有这些操作都在一个时间段内完成。 
 
-注意：VSYNC 偏移会缩短可用于应用和合成的时间，因此增加了出错几率。
+注意：VSYNC 偏移会缩短可用于应用和合成的时间，因此增加了出错几率。具体见算法里的分析。
 
 ## VSYNC 和 SF_VSYNC 偏移 
 
@@ -179,7 +202,7 @@ phase           : 发生同步事件信号时相对于VSYNC事件的实际偏移
 
 # 基于接口(interface)的设计
 
-跨越进程/线程的接口(interface)
+跨越进程/线程的接口(interface)。"frameworks/native/include/gui/"
 * IConsumerListener
 * IDisplayEventConnection
 * IGraphicBufferAlloc
