@@ -1,12 +1,46 @@
 
 要了解 Android 图形系统，需首先了解后台的 BufferQueue 和 gralloc HAL。
 
+Gralloc：需要使用图形内存分配器 (Gralloc) 来分配图像生产方请求的内存。 
+
+BufferQueue 将可生成图形数据缓冲区的组件（生产者）连接到接受数据以便进行显示或进一步处理的组件（消费者）。通过供应商专用 HAL 接口实现的 gralloc 内存分配器将用于执行缓冲区分配任务。 
+
+SurfaceFlinger 接受来自多个源的数据缓冲区，然后将它们进行合成并发送到显示屏。Hardware Composer HAL (HWC) 确定使用可用硬件合成缓冲区的最有效的方法。 
+
+Surface 可生成一个通常由 SurfaceFlinger 使用的缓冲区队列。当渲染到 Surface 上时，结果最终将出现在传送给消费者的缓冲区中。 
+
+SurfaceFlinger 的作用是接受来自多个来源的数据缓冲区，对它们进行合成，然后发送到显示设备。 
+
 # BufferQueue的设计
 
+BufferQueue 类是 Android 中所有图形处理操作的核心。它的作用很简单：将生成图形数据缓冲区的一方（生产方）连接到接受数据以进行显示或进一步处理的一方（消耗方）。几乎所有在系统中移动图形数据缓冲区的内容都依赖于 BufferQueue。 
+
+gralloc 内存分配器会进行缓冲区分配，并通过供应商特定的 HAL 接口来实现。 
+
+BufferQueue 生产方和消耗方 
+
+基本用法很简单：生产方请求一个可用的缓冲区 (dequeueBuffer())，并指定一组特性，包括宽度、高度、像素格式和用法标记。生产方填充缓冲区并将其返回到队列 (queueBuffer())。随后，消耗方获取该缓冲区 (acquireBuffer()) 并使用该缓冲区的内容。当消耗方操作完毕后，将该缓冲区返回到队列 (releaseBuffer())。 
+
+最新的 Android 设备支持“同步框架”，这使得系统能够在与可以异步处理图形数据的硬件组件结合使用时提高工作效率。例如，生产方可以提交一系列 OpenGL ES 绘制命令，然后在渲染完成之前将输出缓冲区加入队列。该缓冲区伴有一个栅栏，当内容准备就绪时，栅栏会发出信号。当该缓冲区返回到空闲列表时，会伴有第二个栅栏，因此消耗方可以在内容仍在使用期间释放该缓冲区。该方法缩短了缓冲区通过系统时的延迟时间，并提高了吞吐量。 
+
+用于显示 Surface 的 BufferQueue 通常配置为三重缓冲；但按需分配缓冲区。因此，如果生产方足够缓慢地生成缓冲区 - 也许是以 30fps 的速度在 60fps 的显示屏上播放动画 - 队列中可能只有两个分配的缓冲区。这有助于最小化内存消耗。 
+
+
+ 
 
 # Surface / GraphicBuffer的设计
 
 # VSYNC模块的设计
+
+设备显示会按一定速率刷新，在手机和平板电脑上通常为每秒 60 帧。如果显示内容在刷新期间更新，则会出现撕裂现象；因此，请务必只在周期之间更新内容。在可以安全更新内容时，系统便会收到来自显示设备的信号。由于历史原因，我们将该信号称为 VSYNC 信号。 
+
+刷新率可能会随时间而变化，例如，一些移动设备的刷新率范围在 58 fps 到 62 fps 之间，具体要视当前条件而定。对于连接了 HDMI 的电视，刷新率在理论上可以下降到 24 Hz 或 48 Hz，以便与视频相匹配。由于每个刷新周期只能更新屏幕一次，因此以 200 fps 的刷新率为显示设备提交缓冲区只是在做无用功，因为大多数帧永远不会被看到。SurfaceFlinger 不会在应用提交缓冲区时执行显示操作，而是在显示设备准备好接收新的缓冲区时才会被唤醒。 
+
+当 VSYNC 信号到达时，SurfaceFlinger 会遍历它的层列表，以寻找新的缓冲区。如果找到新的缓冲区，它会获取该缓冲区；否则，它会继续使用以前获取的缓冲区。SurfaceFlinger 总是需要可显示的内容，因此它会保留一个缓冲区。如果在某个层上没有提交缓冲区，则该层会被忽略。 
+
+SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardware Composer 应如何进行合成。 
+
+以上就是显示内容从应用程序生成、到 SurfaceFlinger 合成、再到显示设备显示的简单过程。其中，VSYNC 信号就是整个Android图形系统的工作节拍。因此弄明白 VSYNC 信号的工作流程就显得特别重要。
 
 ## 总体的设计
 
@@ -186,6 +220,7 @@ from Surface to FramebufferSurface Component Diagram???
 
 # 内容的流动与同步栅栏
 
+
 图形和媒体管道可以认为是一条挂载着多个摆弄缓冲区(Buffer)的设备的流水线。在这条流水线上，有的设备，典型的有GPU，在不同的地点上还多次被使用。
 内容(content)做为乘客(passenger)，是如何在流水线里移动的？
 举例，A/B/C三个窗口？
@@ -198,6 +233,7 @@ from Surface to FramebufferSurface Component Diagram???
 # 参考文件
 1. [The Android Graphics microconference](https://lwn.net/Articles/569704/)
 1. [Graphics](https://source.android.com/devices/graphics/index.html)
+1. [BufferQueue and gralloc](https://source.android.com/devices/graphics/arch-bq-gralloc)
 1. [Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)
 1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync)
 1. [Android's Graphics Buffer Management System (Part II: BufferQueue)](https://www.codeproject.com/Articles/990983/Androids-Graphics-Buffer-Management-System-Part-II)
