@@ -252,6 +252,8 @@ DispSync 具有以下特点：
 * 输出。VSYNC 和 SF VSYNC。在代码和Systrace的输出中，这两个事件名分别为"VSYNC-app" / "VSYNC-sf"。
 * 反馈。来自 Hardware Composer 的退出栅栏(Retire fence)有信号状态的时间戳。  
 
+重要的方法说明
+
 ## VSYNC 偏移 
 
 应用和 SurfaceFlinger 渲染循环应同步到硬件 VSYNC。在 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口。应用处理等待的输入并生成帧 N+2。 
