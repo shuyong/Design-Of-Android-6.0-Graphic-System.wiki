@@ -1,4 +1,3 @@
-<<Navigation()>>
 
 要了解 Android 图形系统，需首先了解后台的 BufferQueue 和 gralloc HAL。
 
