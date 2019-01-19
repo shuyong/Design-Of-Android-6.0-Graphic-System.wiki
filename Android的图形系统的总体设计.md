@@ -1,4 +1,5 @@
 
+# 背景知识
 要了解 Android 图形系统，需首先了解后台的 BufferQueue 和 gralloc HAL。
 
 Gralloc：需要使用图形内存分配器 (Gralloc) 来分配图像生产方请求的内存。 
@@ -252,15 +253,39 @@ DispSync 具有以下特点：
 * 输出。VSYNC 和 SF VSYNC。在代码和Systrace的输出中，这两个事件名分别为"VSYNC-app" / "VSYNC-sf"。
 * 反馈。来自 Hardware Composer 的退出栅栏(Retire fence)有信号状态的时间戳。  
 
-重要的方法说明
+DispSync 和模型计算相关的方法和成员有这么几类：
+* 与退出栅栏(Retire fence)相关的方法。
+* 计算模型的方法。
+* 存储计算值的成员。
+
+### 与退出栅栏(Retire fence)相关的方法
+addPresentFence()向DispSync对象添加一个用于验证当前VSYNC事件模型的退出栅栏(Retire fence)。当调用addPresentFence()时，无需检查Fence信号。当Fence发出信号时，其时间戳应该对应于硬件VSYNC事件。与addResyncSample方法不同，连续的Fence的时间戳不需要对应于连续的硬件VSYNC事件。
+
+当调用到HwComposer对象每个会影响显示的方法的时候，该方法将被传入退出栅栏(Retire fence)参数。
+
+### 计算模型的方法
+三个方法：beginResync()/addResyncSample()/endResync()，被用来从硬件VSYNC事件中重新同步DispSync的模型。重新同步过程，首先调用beginResync()，接着用一系列的连续的硬件VSYNC事件时间戳参数调用addResyncSample()，最后，当addResyncSample()返回'false'值，指示不再需要更多的样本时，调用endResync()。
+
+每当显示器打开时（即打开后立即执行一次），以及每当addPresentFence()返回true时（指示模型已偏离硬件VSYNC事件），都应执行此重新同步过程。
+
+### 存储计算值的成员
+
+这些值都以纳秒计：
+* 估计值：mPeriod，也就是DispSync的模型的 SW VSYNC 的时钟周期。
+* 相位偏差：mPhase，也就是 SW VSYNC 与 HW VSYNC 的偏差值。
+* 估计值和观测值的误差：mError。
+* 观测值：mResyncSamples，也就是通过addResyncSample()加入的 HW VSYNC 的时间戳。当系统不发送 HW VSYNC 时，该值为 Fake VSYNC 的时间戳。
+* 校验值：mPresentFences / mPresentTimes。退出栅栏(Retire fence)发出信号时的时间戳。该时间戳一定是 HW VSYNC 的时间戳，所以可以校验估计值和偏差值。假如系统不发送 HW VSYNC ，经过该值的校验，SW VSYNC 的值也可以调整到误差范围以内。
 
 ## VSYNC 偏移 
+
+本节讨论的是EventThread发送的 VSYNC 事件。该事件(VSYNC-app or VSYNC-sf)相对与标准的 SW VSYNC 信号有一个人为的相位偏移。这是因为当 HW VSYNC 信号发生时，系统正在往显示设备传送内容，系统处于忙碌状态。所以App绘制触发事件(VSYNC-app)和 Surfaceflinger 的合成绘制触发事件(VSYNC-sf)有不同的相位偏移，错开时间运行。这样可以使得整个系统的负载均衡，从而提高用户体验。
 
 应用和 SurfaceFlinger 渲染循环应同步到硬件 VSYNC。在 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口。应用处理等待的输入并生成帧 N+2。 
 
 与 VSYNC 同步会实现一致的延迟时间。它可以减少应用和 SurfaceFlinger 中的错误，以及相位内外显示设备之间的漂移。但是，这要假定应用和 SurfaceFlinger 的每帧时间没有很大变化。尽管如此，延迟至少为两帧。 
 
-为了解决此问题，您可以通过使应用和合成信号与硬件 VSYNC 相关，从而利用 VSYNC 偏移减少输入设备到显示设备的延迟。这是有可能的，因为应用加合成通常需要不到 33 毫秒的时间。 
+为了解决此问题，可以通过使应用和合成信号与硬件 VSYNC 相关，从而利用 VSYNC 偏移减少输入设备到显示设备的延迟。这是有可能的，因为应用加合成通常需要不到 33 毫秒的时间。 
 
 VSYNC 偏移的结果是具有相同周期和偏移相位的三个信号： 
 * HW_VSYNC_0。显示设备开始显示下一帧。 
@@ -283,40 +308,42 @@ VSYNC_EVENT_PHASE_OFFSET_NS 和 SF_VSYNC_EVENT_PHASE_OFFSET_NS 根据高负载�
 
 PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置。它基于显示控制器和面板特性。从退出栅栏(Retire fence)时间戳到 HW VSYNC 信号的时间是以纳秒为单位进行测量。 
 
-## 算法说明
+## 偏移算法
 
-### 偏移算法
+DispSync维护一个定期的基于硬件的VSYNC事件的模型。可使用该模型在硬件VSYNC事件的特定相位偏移处周期性地执行回调。该模型是通过addResyncSample()方法向DispSync对象提供连续的硬件事件时间戳来构建的。
 
-DispSync维护一个定期的基于硬件的vsync事件的模型。可使用该模型在硬件vsync事件的特定相位偏移处周期性地执行回调。该模型是通过addResyncSample方法向DispSync对象提供连续的硬件事件时间戳来构建的。
+该模型通过使用经过addPresentFence()方法传递给DispSync对象的退出栅栏(Retire fence)对象的时间戳来验证。这些Fence时间戳应该与硬件VSYNC事件相符，但它们不必是连续的硬件VSYNC时间。如果此方法确定当前模型准确地表现了硬件事件的时间周期，就返回false以指示重新同步(通过addresynchsample)过程停止。
 
-该模型通过使用经过addPresentFence方法传递给DispSync对象的Fence对象的时间戳来验证。这些Fence时间戳应该与硬件vsync事件相符，但它们不必是连续的硬件vsync时间。如果此方法确定当前模型准确地表现了硬件事件时间周期，就返回false以指示重新同步(通过addresynchsample)是不必要的。
+因为有两个 SW VSYNC 事件源(vsyncSrc & sfVsyncSrc)，所以就有两个相对于标准 SW VSYNC 信号的相位偏移量：
+* vsyncPhaseOffsetNs
+* sfVsyncPhaseOffsetNs
 
-addPresentFence添加了一个用于验证当前vsync事件模型的Fence。当调用addPresentFence时，无需检查Fence信号。当Fence发出信号时，其时间戳应该对应于硬件vsync事件。与addResyncSample方法不同，连续Fence的时间戳不需要对应于连续的硬件vsync事件。
+### vsyncPhaseOffsetNs
 
-当每个HwComposer集合调用会影响显示的时候，该方法将和退出Fence(retire fence)被调用到。
+这是软件VSYNC事件相对于HWComposer上报的VSYNC事件的相位偏移量（以纳秒计）。在SurfaceFlinger和基于Choreographer特性的应用程序在运行每一帧时，软件VSYNC事件都会产生。
 
-beginResync/addResyncSample/endResync被用来从硬件vsync事件中重新同步DispSync的模型。重新同步过程，首先调用beginResync，接着用一系列的连续的硬件vsync事件时间戳参数调用addResyncSample，最后，当addResyncSample返回'false'值，指示不再需要更多的样本时，调用rendResync。
-
-每当显示器打开时（即打开后立即执行一次），以及每当addPresentFence返回true时（指示模型已偏离硬件vsync事件），都应执行此重新同步过程。
-
-相位偏差
-nsecs_t mPhase;
-估计值和观测值的误差
-nsecs_t mError;
-观测值mResyncSamples，校验值mPresentFences/mPresentTimes
-
-这是软件vsync事件相对于HWComposer上报的vsync事件的相位偏移量（以纳秒计）。在SurfaceFlinger和基于Choreographer特性的应用程序在运行每一帧时，软件vsync事件都会产生。
-
-此相位偏移允许最小延迟的调整，从应用程序（被Choreographer系统）唤醒的时间，到窗口图像最终结果被显示的时间。该值可以是正值（在HW vsync之后）或负值（在HW vsync之前）。将其设置为0将导致两个vsync周期的最小延迟，因为app和surfaceflinger将在HW vsync到达时同时运行。将其设置为正数将导致最小延迟为：
-```
+此相位偏移允许最小延迟的调整，从应用程序（被Choreographer系统）唤醒的时间，到窗口图像最终结果被显示的时间。该值可以是正值（在HW VSYNC之后）或负值（在HW VSYNC之前）。将其设置为0将导致两个VSYNC周期的最小延迟，因为App和Surfaceflinger将在HW VSYNC到达时同时运行。将其设置为正数将导致最小延迟为：
+```C++
 (2 * VSYNC_PERIOD - (vsyncPhaseOffsetNs % VSYNC_PERIOD))
 ```
 
-请注意，减少这延迟量会使应用程序更可能没有及时准备好窗口内容映像。当这种情况发生时，延迟将最终导致增加一个额外的vsync周期，动画将停顿。因此，应该保守地调整这延迟量（或者至少在意识到正在进行权衡的情况下）。
-vsyncPhaseOffsetNs = 7500000
+请注意，减少这延迟量会使应用程序更可能没有及时准备好窗口内容映像。当这种情况发生时，延迟将最终导致增加一个额外的VSYNC周期，动画将停顿。因此，应该保守地调整这延迟量（或者至少在意识到正在进行权衡的情况下）。
 
-SurfaceFlinger组合操作运行时的相位偏移
-sfVsyncPhaseOffsetNs = 5000000
+在Nexus 5项目里该值为：
+```C++
+vsyncPhaseOffsetNs = 7500000;
+```
+
+### sfVsyncPhaseOffsetNs
+
+sfVsyncPhaseOffsetNs 是 SurfaceFlinger 组合操作运行时的相位偏移。
+
+在Nexus 5项目里该值为：
+```C++
+sfVsyncPhaseOffsetNs = 5000000;
+```
+
+### 偏移算法说明
 
 ```
 DispSync
@@ -335,7 +362,9 @@ phase           : 发生同步事件信号时相对于VSYNC事件的实际偏移
 
 画图说明
 
-### 校准算法
+## 校准算法
+
+画图说明
 
 # 基于接口(interface)的设计
 
