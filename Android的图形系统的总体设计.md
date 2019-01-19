@@ -161,7 +161,7 @@ HWComposer::VSyncThread: Fake VSYNC signal
 
 在 DispSyncThread 线程，发送 SW VSYNC 信号流程如下：
 1. DispSyncThread
-2. DispSync::Callback(可以注册多个带带相位偏移的发生源)
+2. DispSync::Callback(可以注册多个带相位偏移的发生源)
 3. DispSyncSource(两个带相位偏移的发生源：vsyncSrc & sfVsyncSrc)
 4. EventThread(两个带相位偏移的发生源线程。mEventThread & mSFEventThread)
 
