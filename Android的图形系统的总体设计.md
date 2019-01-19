@@ -106,7 +106,7 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 * 线程循环部分，完成该对象的设计目标。
 * 对外接口部分，外届可以从这些接口中得到或修改内部状态。
 
-在对于 VSYNC 信号的处理过程中，各个线程和各个相关类就互相牵扯，在一个主动类里的线程循环部分调用另外一个主动对象的对外接口部分，这是很频繁的事情。这也因此完成了线程间的信息传递。在上面的协作图顺着信号传递的路径走，才能比较容易理解 VSYNC 模块的设计。
+在对于 VSYNC 信号的处理过程中，各个线程和各个相关类就互相牵扯，在一个主动对象里的线程循环部分调用另外一个主动对象的对外接口部分，这是很频繁的事情。这也因此完成了线程间的信息传递。在上面的协作图顺着信号传递的路径走，才能比较容易理解 VSYNC 模块的设计。
 
 做为 HW VSYNC 的开关，EventControlThread类的接口很简单，也分成内外两个部分。
 ```
@@ -159,7 +159,7 @@ HWComposer::VSyncThread: Fake VSYNC signal
         04) EventControlThread::setVsyncEnabled(true)
 ```
 
-在DispSyncThread，发送 SW VSYNC 信号流程如下：
+在 DispSyncThread 线程，发送 SW VSYNC 信号流程如下：
 1. DispSyncThread
 2. DispSync::Callback(可以注册多个带带相位偏移的发生源)
 3. DispSyncSource(两个带相位偏移的发生源：vsyncSrc & sfVsyncSrc)
@@ -180,7 +180,7 @@ DispSync thread:
           05) mVSyncEvent[0].vsync.count++;
 ```
 
-在EventThread(mEventThread & mSFEventThread)，发送带相位偏移的 SW VSYNC ("VSYNC-app" & "VSYNC-sf") 事件流程如下：
+在 EventThread(mEventThread & mSFEventThread) 线程，发送带相位偏移的 SW VSYNC ("VSYNC-app" & "VSYNC-sf") 事件流程如下：
 1. EventThread
 2. DisplayEventReceiver
 3. BitTube
