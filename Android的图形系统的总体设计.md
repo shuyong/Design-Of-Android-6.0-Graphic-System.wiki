@@ -1,4 +1,3 @@
-[[_TOC_]]
 
 要了解 Android 图形系统，需首先了解后台的 BufferQueue 和 gralloc HAL。
 
@@ -110,7 +109,7 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 在对于 VSYNC 信号的处理过程中，各个线程和各个相关类就互相牵扯，在一个主动对象里的线程循环部分调用另外一个主动对象的对外接口部分，这是很频繁的事情。这也因此完成了线程间的信息传递。在上面的协作图顺着信号传递的路径走，才能比较容易理解 VSYNC 模块的设计。
 
 做为 HW VSYNC 的开关，EventControlThread类的接口很简单，也分成内外两个部分。
-```
+```C++
 HW VSYNC enable/disable
 
 EventControlThread outside portion:
@@ -134,7 +133,7 @@ EventControlThread inside portion:
 4. DispSyncThread
 
 代码调用流程如下：
-```
+```C++
 HW VSYNC signal path
 
 HW VSYNC thread: HW VSYNC signal / hwc_procs interface implemented in HWC module
@@ -167,7 +166,7 @@ HWComposer::VSyncThread: Fake VSYNC signal
 4. EventThread(两个带相位偏移的发生源线程。mEventThread & mSFEventThread)
 
 代码调用流程如下：
-```
+```C++
 SW VSYNC trigger
 DispSync thread:
 00) DispSyncThread::threadLoop()
@@ -187,7 +186,7 @@ DispSync thread:
 3. BitTube
 
 代码调用流程如下：
-```
+```C++
 Event thread(mEventThread & mSFEventThread):
 00) EventThread::threadLoop()
   01) EventThread::waitForEvent()
@@ -211,12 +210,12 @@ DisplayEventReceiver::sendEvents() --(cross process / thread)--> DisplayEventRec
 ```
 
 对于 SurfaceFlinger 主线程，也是使用 MessageQueue 类引用 IDisplayEventConnection 接口获得"VSYNC-sf"事件。
-```
+```C++
 mEventQueue.setEventThread(mSFEventThread);
 ```
 
 MessageQueue 对象接收和发送"VSYNC-sf"事件的代码调用流程如下：
-```
+```C++
 Main Thread: MessageQueue as server side
 00) MessageQueue::cb_eventReceiver()
   01) MessageQueue::eventReceiver()
@@ -225,7 +224,7 @@ Main Thread: MessageQueue as server side
 ```
 
 在下一次事件接收循环里，SurfaceFlinger 主线程接收"VSYNC-sf"事件的代码调用流程如下：
-```
+```C++
 Main Thread: SurfaceFlinger as client side
 00) SurfaceFlinger::run()
   01) SurfaceFlinger::waitForEvent()
