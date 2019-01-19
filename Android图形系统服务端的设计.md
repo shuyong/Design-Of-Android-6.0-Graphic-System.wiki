@@ -1,4 +1,8 @@
-# SurfaceFlinger的设计
+# SurfaceFlinger与Hardware Composer
+
+两段BufferQueue???
+SurfaceTexture / EGL image ?
+Surface / EGL Surface ?
 
 # 基于模式(pattern)的设计
 
@@ -19,3 +23,9 @@ pattern
 合成流程中的算法
 
 如果超时了怎么办？
+
+# 参考文件
+1. [SurfaceFlinger and Hardware Composer](https://source.android.com/devices/graphics/arch-sf-hwc)
+1. [SurfaceTexture](https://source.android.com/devices/graphics/arch-st)
+
+
