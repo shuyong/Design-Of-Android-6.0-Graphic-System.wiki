@@ -28,7 +28,7 @@ BufferQueue 生产方和消耗方
 
  
 
-# Surface / GraphicBuffer的设计
+# Surface & GraphicBuffer的设计
 
 # VSYNC模块的设计
 
@@ -378,7 +378,7 @@ from SurfaceFlingerConsumer to FramebufferSurface Component Diagram???
 
 from Surface to FramebufferSurface Component Diagram???
 
-# 内容的流动与同步栅栏
+# 内容的流动与同步栅栏(Fence)的传递
 
 
 图形和媒体管道可以认为是一条挂载着多个摆弄缓冲区(Buffer)的设备的流水线。在这条流水线上，有的设备，典型的有GPU，在不同的地点上还多次被使用。
