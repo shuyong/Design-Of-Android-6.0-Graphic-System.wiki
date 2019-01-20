@@ -370,7 +370,11 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
         mPeriod = durationSum / (mNumResyncSamples - 1);
 ```
 
-计算误差 mPhase 的算法有点意思。它将一个周期时间 mPeriod 映射(放大)到一个半径为"1"的圆里，然后通过三角函数求偏差，也就是 mPhase。这样的算法可以避免开方"sqrt()"运算。也许在计算机系统里，三角函数的运算速度比开方"sqrt()"快。
+计算偏差 mPhase 的算法有点意思。
+* 它将一个周期时间 mPeriod 映射(放大)到一个半径为"1"的圆里，
+* 每个样本求余数，也就是相对于"0"点偏差。
+* 所有样本的偏差通过三角函数加和求平均，就是平均偏差，也就是 mPhase。
+* 这样的算法可以避免开方"sqrt()"运算。也许在计算机系统里，三角函数的运算速度比开方"sqrt()"快。
 
 ```C++
         double sampleAvgX = 0;
@@ -389,32 +393,67 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
 
         mPhase = nsecs_t(atan2(sampleAvgY, sampleAvgX) / scale);
 ```
-画图。
-mPhase 做为偏差值，代表着 mPeriod 的变化趋势：
+
+![DispSync phase offset](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-01.svg)
+
+mPhase 做为平均偏差值，代表着 mPeriod 的变化趋势：
 * 在系统平稳的情况下，mPhase 的值应该趋向于"0"。也就是，各个样本在"0"点(理想的信号发生时间点)之间来回抖动，但均值为"0"。
 * 如果 mPhase > 0，则代表着 mPeriod 有变大的趋势，意味着系统变慢，刷新频率在下降。
 * 反之，则代表着 mPeriod 有变小的趋势，意味着系统变快，刷新频率在上升。
 
-```
-DispSync
-nsecs_t phase = mPhase + listener.mPhase;
-mPhase          : VSYNC周期时间的偏差值。一般为"0"。
-listener.mPhase : 同步事件信号源期望相对于VSYNC事件的偏移值。
-                  vsyncPhaseOffsetNs   = 7500000
-                  sfVsyncPhaseOffsetNs = 5000000
-                  mPeriod              =16666667
-                  mWakeupLatency      <=  500000
-                  kErrorThreshold      =  400000 均方误差
-                  kPresentTimeOffset   = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0
-phase           : 发生同步事件信号时相对于VSYNC事件的实际偏移值。
-
-```
-
-画图说明
+每次 DispSync 模型计算完mPeriod & mPhase，都会用 DispSyncThread::updateModel(mPeriod, mPhase) 方法同步到 DispSyncThread 线程里。
 
 ## 校准算法
 
+校验算法在DispSync::updateErrorLocked()里。该算法是用最小二乘法，求最小均方误差。
+```C++
+    int numErrSamples = 0;
+    nsecs_t sqErrSum = 0;
+
+    for (size_t i = 0; i < NUM_PRESENT_SAMPLES; i++) {
+        nsecs_t sample = mPresentTimes[i];
+        if (sample > mPhase) {
+            nsecs_t sampleErr = (sample - mPhase) % period;
+            if (sampleErr > period / 2) {
+                sampleErr -= period;
+            }
+            sqErrSum += sampleErr * sampleErr;
+            numErrSamples++;
+        }
+    }
+```
+
+每次 DispSync 模型被外部用 DispSync::addPresentFence() 添加退出栅栏(Retire fence)时，都会用 Fence 的时间戳来校验相位偏移(mPhase)。如果最小均方误差大于阈值，则打开 HW VSYNC，启动重新同步过程过程，直到误差小于阈值。
+
+## VSYNC 和 SF VSYNC 的应用
+
+VSYNC 和 SF VSYNC 的生成的算法在 DispSyncThread::computeListenerNextEventTimeLocked() 里：
+```C++
+        nsecs_t phase = mPhase + listener.mPhase;
+        nsecs_t t = (((ref - phase) / mPeriod) + 1) * mPeriod + phase;
+```
+变量的含义很简单：
+```
+mPhase          : VSYNC周期时间的偏差值。一般为"0"。
+listener        : vsyncSrc or sfVsyncSrc
+listener.mPhase : 同步事件源期望相对于 SW VSYNC 信号的偏移值。
+                  vsyncPhaseOffsetNs   = 7500000
+                  sfVsyncPhaseOffsetNs = 5000000
+                  mPeriod              =16666667
+phase           : 发生同步事件时相对于 SW VSYNC 信号的实际偏移值。
+t               : 下次发生同步事件的绝对事件点。
+```
+另外还有一些数值记录在这里：
+```
+                  mWakeupLatency      <=  500000
+                  kErrorThreshold      =  400000 最小均方误差阈值
+                  kPresentTimeOffset   = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0
+```
+
+下面我们看看 VSYNC 和 SF VSYNC 事件的应用。
+
 画图说明
+
 
 # 基于接口(interface)的设计
 
