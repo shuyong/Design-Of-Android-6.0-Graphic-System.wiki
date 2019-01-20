@@ -397,7 +397,7 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
 ![DispSync phase offset](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-01.svg)
 
 mPhase 做为平均偏差值，代表着 mPeriod 的变化趋势：
-* 在系统平稳的情况下，mPhase 的值应该趋向于"0"。也就是，各个样本在"0"点(理想的信号发生时间点)之间来回抖动，但均值为"0"。
+* 在系统平稳的情况下，mPhase 的值应该趋向于"0"。也就是，各个样本在"0"点(理想的信号发生时间点)左右来回抖动，但均值为"0"。
 * 如果 mPhase > 0，则代表着 mPeriod 有变大的趋势，意味着系统变慢，刷新频率在下降。
 * 反之，则代表着 mPeriod 有变小的趋势，意味着系统变快，刷新频率在上升。
 
@@ -445,9 +445,9 @@ t               : 下次发生同步事件的绝对事件点。
 ```
 另外还有一些数值记录在这里：
 ```
-                  mWakeupLatency      <=  500000
-                  kErrorThreshold      =  400000 最小均方误差阈值
-                  kPresentTimeOffset   = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0
+mWakeupLatency    <=  500000 在 VSYNC 事件发生的理想时间点和实际时间点有延迟。评价 LINUX real-time 性能用。 
+kErrorThreshold    =  400000 最小均方误差阈值。
+kPresentTimeOffset = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0 退出栅栏(Retire fence) 的时间戳和 HW VSYNC 时间点有偏移。
 ```
 
 下面我们看看 VSYNC 和 SF VSYNC 事件的应用。
