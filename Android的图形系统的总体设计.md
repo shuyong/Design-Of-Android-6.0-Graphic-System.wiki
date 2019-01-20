@@ -360,8 +360,35 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
 * 时间"0"点是发生第一个 HW VSYNC 信号的时间点。
 * 不管 HW VSYNC 信号发生的周期如何抖动，都假定当前计算出来的周期，是从时间"0"点起一直运行到现在的。所以在算法里大量地使用了整数的除法运算"/"和求余"%"运算。
 * 也就是对于 HW VSYNC 真实发生的时间点，DispSync 模型实际上不关心。而是假设，HW VSYNC 信号应该就发生被周期时间(period)整除，或余数(误差)很小的时间点上。于是 SW VSYNC 信号的发生就定在这个时间点上。
-* 于是，相位偏移(phase offset)就成了求 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的误差。
+* 于是，相位偏移(phase offset)就简化为求 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的误差。
 
+计算周期时间(period)和相位偏移(phase offset)的算法在DispSync::updateModelLocked()里。
+
+计算周期时间 mPeriod，至少需要3个采样点，能生成2个时间段(duration)，这样才能求平均值。至多需要8个采样点，能生成7个时间段(duration)。按照物理实验的基本要求，需要6个实验值才能使得误差分布符合6δ要求。现在有7个，足够了。
+
+```C++
+        mPeriod = durationSum / (mNumResyncSamples - 1);
+```
+
+计算误差 mPhase 的算法有点意思。
+
+```C++
+        double sampleAvgX = 0;
+        double sampleAvgY = 0;
+        double scale = 2.0 * M_PI / double(mPeriod);
+        for (size_t i = 0; i < mNumResyncSamples; i++) {
+            size_t idx = (mFirstResyncSample + i) % MAX_RESYNC_SAMPLES;
+            nsecs_t sample = mResyncSamples[idx];
+            double samplePhase = double(sample % mPeriod) * scale;
+            sampleAvgX += cos(samplePhase);
+            sampleAvgY += sin(samplePhase);
+        }
+
+        sampleAvgX /= double(mNumResyncSamples);
+        sampleAvgY /= double(mNumResyncSamples);
+
+        mPhase = nsecs_t(atan2(sampleAvgY, sampleAvgX) / scale);
+```
 
 ```
 DispSync
