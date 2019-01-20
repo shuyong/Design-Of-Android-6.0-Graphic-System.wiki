@@ -445,12 +445,14 @@ t               : 下次发生同步事件的绝对事件点。
 ```
 另外还有一些数值记录在这里：
 ```
-mWakeupLatency    <=  500000 在 VSYNC 事件发生的理想时间点和实际时间点有延迟。评价 LINUX real-time 性能用。 
+mWakeupLatency    <=  500000 在 VSYNC 事件发生的理想时间点和实际时间点有延迟。评价 Linux real-time 性能用。 
 kErrorThreshold    =  400000 最小均方误差阈值。
 kPresentTimeOffset = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0 退出栅栏(Retire fence) 的时间戳和 HW VSYNC 时间点有偏移。
 ```
 
 下面我们看看 VSYNC 和 SF VSYNC 事件的应用。
+
+![VSYNC 理想情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-02.eps)
 
 画图说明
 
