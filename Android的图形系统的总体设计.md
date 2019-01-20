@@ -360,17 +360,17 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
 * 时间"0"点是发生第一个 HW VSYNC 信号的时间点。
 * 不管 HW VSYNC 信号发生的周期如何抖动，都假定当前计算出来的周期，是从时间"0"点起一直运行到现在的。所以在算法里大量地使用了整数的除法运算"/"和求余"%"运算。
 * 也就是对于 HW VSYNC 真实发生的时间点，DispSync 模型实际上不关心。而是假设，HW VSYNC 信号应该就发生被周期时间(period)整除，或余数(误差)很小的时间点上。于是 SW VSYNC 信号的发生就定在这个时间点上。
-* 于是，相位偏移(phase offset)就简化为求 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的误差。
+* 于是，相位偏移(phase offset)就简化为求 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的偏差。
 
 计算周期时间(period)和相位偏移(phase offset)的算法在DispSync::updateModelLocked()里。
 
-计算周期时间 mPeriod，至少需要3个采样点，能生成2个时间段(duration)，这样才能求平均值。至多需要8个采样点，能生成7个时间段(duration)。按照物理实验的基本要求，需要6个实验值才能使得误差分布符合6δ要求。现在有7个，足够了。
+计算周期时间 mPeriod，至少需要3个采样点，能生成2个时间段(duration)，这样才能求平均值。至多需要8个采样点，能生成7个时间段(duration)。按照物理实验的基本要求，需要6个及以上的实验值才能使得误差分布符合6δ要求。现在有7个，足够了。
 
 ```C++
         mPeriod = durationSum / (mNumResyncSamples - 1);
 ```
 
-计算误差 mPhase 的算法有点意思。
+计算误差 mPhase 的算法有点意思。它将一个周期时间 mPeriod 映射(放大)到一个半径为"1"的圆里，然后通过三角函数求偏差，也就是 mPhase。这样的算法可以避免开方"sqrt()"运算。也许在计算机系统里，三角函数的运算速度比开方"sqrt()"快。
 
 ```C++
         double sampleAvgX = 0;
@@ -389,6 +389,11 @@ DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也�
 
         mPhase = nsecs_t(atan2(sampleAvgY, sampleAvgX) / scale);
 ```
+画图。
+mPhase 做为偏差值，代表着 mPeriod 的变化趋势：
+* 在系统平稳的情况下，mPhase 的值应该趋向于"0"。也就是，各个样本在"0"点(理想的信号发生时间点)之间来回抖动，但均值为"0"。
+* 如果 mPhase > 0，则代表着 mPeriod 有变大的趋势，意味着系统变慢，刷新频率在下降。
+* 反之，则代表着 mPeriod 有变小的趋势，意味着系统变快，刷新频率在上升。
 
 ```
 DispSync
