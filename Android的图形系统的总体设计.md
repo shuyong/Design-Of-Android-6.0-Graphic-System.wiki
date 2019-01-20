@@ -69,7 +69,7 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 ![Event Thread Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Event%20Thread%20Class%20Diagram.svg)
 
 在 SurfaceFlinger 进程里大约有7个线程，全部都涉及 VSYNC 信号的处理：
-* HW VSYNC Thread : HWC的回调接口，由 SurfaceFlinger 对象实现。回调方法被调用时的环境，也许是在主线程里，也许在单独线程里，由 HWC 的底层实现决定。这里假定为有一个单独线程。
+* HW VSYNC Thread : HWC 的回调接口，由 SurfaceFlinger 对象实现。回调方法被调用时的环境，也许是在主线程里，也许在单独线程里，由 HWC 的底层实现决定。这里假定为有一个单独线程。
 * VSyncThread : 虚拟 VSYNC 信号生成线程。该类只有一个对象实例。因为现在硬件大多数都有 HW VSYNC 信号，所以这个线程不会被启动。所以本文不会分析这个流程。
 * DispSyncThread : 由 DispSync 模型控制的线程。该类只有一个对象实例。
 * EventControlThread : VSYNC 信号开关线程。该类只有一个对象实例。
@@ -80,7 +80,7 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 另外，还有3个重要的类：
 * DispSync : 为显示设备维护基于硬件的周期性 VSYNC 事件的模型，并使用该模型在硬件 VSYNC 事件的特定相位偏移处周期性执行回调。在 SurfaceFlinger 进程里只有一个对象实例。
-* DispSyncSource : 桥接类型的类，是VsyncSource接口(interface)的实现。该类用于桥接DispSyncThread线程和EventThread线程。有两个对象实例：
+* DispSyncSource : 桥接类型的类，是VsyncSource接口(interface)的实现。该类用于桥接DispSyncThread线程和EventThread线程，并由该类提供特定的相位偏移。有两个对象实例：
   * vsyncSrc : 为mEventThread提供"VSYNC-app"事件。
   * sfVsyncSrc : 为mSFEventThread提供"VSYNC-sf"事件。
 * MessageQueue : 从mSFEventThread注册回调函数，将"VSYNC-sf"事件发送给 surfaceflinger 主线程。
@@ -236,7 +236,16 @@ Main Thread: SurfaceFlinger as client side
           05) SurfaceFlinger::onMessageReceived(MessageQueue::INVALIDATE)
 ```
 
-至此，就完成了HW VSYNC信号向 SW VSYNC 信号的转换和发射，以及 VSYNC 信号的最终用户(app & sf)的接收过程。
+至此，就完成了 HW VSYNC 信号向 SW VSYNC 信号的转换和发射，以及 VSYNC 信号的最终用户(app & sf)的接收过程。
+
+这样，应用程序、SurfaceFliner 和显示设备三者就在 VSYNC 信号指挥下按照统一的节拍进行工作，这就是 Choreographer 项目的目标。Choreographer ，翻译过来就是编舞者，项目如其名。
+
+因为在文档里用到 VSYNC 的术语比较多，下面对本文里的 VSYNC 术语做一个总结：
+* HW VSYNC : 有显示设备提供的硬件信号，表示缓冲区里的内容可以安全送往显示设备上。
+* SW VSYNC : 由软件生成的、和上述 HW VSYNC 同步的信号。之所以有 SW VSYNC 信号，是因为如果常开 HW VSYNC 信号，对功耗有影响。而且有些古老的硬件也不提供 HW VSYNC。在 Android 的文档里没有提到这个术语。这个 SW VSYNC 信号就是由 DispSync 模型控制的 DispSyncThread 线程周期性产生。
+* VSYNC & SF VSYNC : 相对于 SW VSYNC 信号有一个人为的相位偏移的事件。在 Android 文档里，事件和信号这两个术语的意思相差无几。这个事件由 EventThread 线程向 DispSyncThread 线程订阅相位偏移后，被 DispSyncThread 线程定时唤醒，然后对外发布事件。Android 文档里如果没有特别的说明( HW / SW )，指的就是这两个术语。
+  - VSYNC : 指示应用软件开始为绘图工作了。这是应用得最多的事件。在 Android 文档里大多数也指的是这个事件。但其实在代码和 Systrace 的输出里，这个事件被命名为"VSYNC-app"。
+  - SF VSYNC :  指示 SurfaceFlinger 开始为合成工作了。但其实在代码和 Systrace 的输出里，这个事件被命名为"VSYNC-sf"。
 
 ## DispSync 
 
@@ -250,7 +259,7 @@ DispSync 流程见下图：
 
 DispSync 具有以下特点： 
 * 参考。HW_VSYNC_0。 
-* 输出。VSYNC 和 SF VSYNC。在代码和Systrace的输出中，这两个事件名分别为"VSYNC-app" / "VSYNC-sf"。
+* 输出。VSYNC 和 SF VSYNC。在代码和Systrace的输出中，这两个事件分别被命名为"VSYNC-app" / "VSYNC-sf"。
 * 反馈。来自 Hardware Composer 的退出栅栏(Retire fence)有信号状态的时间戳。  
 
 DispSync 和模型计算相关的方法和成员有这么几类：
@@ -259,19 +268,19 @@ DispSync 和模型计算相关的方法和成员有这么几类：
 * 存储计算值的成员。
 
 ### 与退出栅栏(Retire fence)相关的方法
-addPresentFence()向DispSync对象添加一个用于验证当前VSYNC事件模型的退出栅栏(Retire fence)。当调用addPresentFence()时，无需检查Fence信号。当Fence发出信号时，其时间戳应该对应于硬件VSYNC事件。与addResyncSample方法不同，连续的Fence的时间戳不需要对应于连续的硬件VSYNC事件。
+addPresentFence() 向 DispSync 对象添加一个用于验证当前 VSYNC 事件模型的退出栅栏(Retire fence)。当调用 addPresentFence() 时，无需检查 Fence 信号。当 Fence 发出信号时，其时间戳应该对应于硬件 VSYNC 事件。与 addResyncSample() 方法不同，连续的 Fence 的时间戳不需要对应于连续的硬件 VSYNC 事件。
 
-当调用到HwComposer对象每个会影响显示的方法的时候，该方法将被传入退出栅栏(Retire fence)参数。
+当调用到 HwComposer 对象每个会影响显示的方法的时候，该方法将被传入退出栅栏(Retire fence)参数。
 
 ### 计算模型的方法
-三个方法：beginResync()/addResyncSample()/endResync()，被用来从硬件VSYNC事件中重新同步DispSync的模型。重新同步过程，首先调用beginResync()，接着用一系列的连续的硬件VSYNC事件时间戳参数调用addResyncSample()，最后，当addResyncSample()返回'false'值，指示不再需要更多的样本时，调用endResync()。
+三个方法：beginResync() / addResyncSample() / endResync()，被用来从硬件 VSYNC 事件中重新同步 DispSync 的模型。重新同步过程，首先调用 beginResync()，接着用一系列的连续的硬件 VSYNC 事件时间戳参数调用 addResyncSample()，最后，当 addResyncSample() 返回'false'值，指示不再需要更多的样本时，调用 endResync()。
 
-每当显示器打开时（即打开后立即执行一次），以及每当addPresentFence()返回true时（指示模型已偏离硬件VSYNC事件），都应执行此重新同步过程。
+每当显示器打开时（即打开后立即执行一次），以及每当 addPresentFence() 返回true时（指示模型已偏离硬件 VSYNC 事件），都应执行此重新同步过程。
 
 ### 存储计算值的成员
 
 这些值都以纳秒计：
-* 估计值：mPeriod，也就是DispSync的模型的 SW VSYNC 的时钟周期。
+* 估计值：mPeriod，也就是 DispSync 模型里的 SW VSYNC 的时钟周期。
 * 相位偏差：mPhase，也就是 SW VSYNC 与 HW VSYNC 的偏差值。
 * 估计值和观测值的误差：mError。
 * 观测值：mResyncSamples，也就是通过addResyncSample()加入的 HW VSYNC 的时间戳。当系统不发送 HW VSYNC 时，该值为 Fake VSYNC 的时间戳。
@@ -279,7 +288,7 @@ addPresentFence()向DispSync对象添加一个用于验证当前VSYNC事件模�
 
 ## VSYNC 偏移 
 
-本节讨论的是EventThread发送的 VSYNC 事件。该事件(VSYNC-app or VSYNC-sf)相对与标准的 SW VSYNC 信号有一个人为的相位偏移。这是因为当 HW VSYNC 信号发生时，系统正在往显示设备传送内容，系统处于忙碌状态。所以App绘制触发事件(VSYNC-app)和 Surfaceflinger 的合成绘制触发事件(VSYNC-sf)有不同的相位偏移，错开时间运行。这样可以使得整个系统的负载均衡，从而提高用户体验。
+本节讨论的是EventThread发送的 VSYNC 事件。该事件(VSYNC-app or VSYNC-sf)相对于标准的 SW VSYNC 信号有一个人为的相位偏移。这是因为当 HW VSYNC 信号发生时，系统正在往显示设备传送内容，系统处于忙碌状态。所以App绘制触发事件(VSYNC-app)和 Surfaceflinger 的合成绘制触发事件(VSYNC-sf)有不同的相位偏移，错开时间运行。这样可以使得整个系统的负载均衡，从而提高用户体验。
 
 应用和 SurfaceFlinger 渲染循环应同步到硬件 VSYNC。在 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口。应用处理等待的输入并生成帧 N+2。 
 
@@ -310,9 +319,9 @@ PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置
 
 ## 偏移算法
 
-DispSync维护一个定期的基于硬件的VSYNC事件的模型。可使用该模型在硬件VSYNC事件的特定相位偏移处周期性地执行回调。该模型是通过addResyncSample()方法向DispSync对象提供连续的硬件事件时间戳来构建的。
+DispSync 维护一个定期的基于硬件的 VSYNC 事件的模型。可使用该模型在硬件 VSYNC 事件的特定相位偏移处周期性地执行回调。该模型是通过 addResyncSample() 方法向 DispSync 对象提供连续的硬件事件时间戳来构建的。
 
-该模型通过使用经过addPresentFence()方法传递给DispSync对象的退出栅栏(Retire fence)对象的时间戳来验证。这些Fence时间戳应该与硬件VSYNC事件相符，但它们不必是连续的硬件VSYNC时间。如果此方法确定当前模型准确地表现了硬件事件的时间周期，就返回false以指示重新同步(通过addresynchsample)过程停止。
+该模型通过使用经过 addPresentFence() 方法传递给 DispSync 对象的退出栅栏(Retire fence)对象的时间戳来验证。这些 Fence 时间戳应该与硬件 VSYNC 事件相符，但它们不必是连续的硬件 VSYNC 时间。如果此方法确定当前模型准确地表现了硬件事件的时间周期，就返回'false'以指示重新同步(通过addresynchsample)过程停止。
 
 因为有两个 SW VSYNC 事件源(vsyncSrc & sfVsyncSrc)，所以就有两个相对于标准 SW VSYNC 信号的相位偏移量：
 * vsyncPhaseOffsetNs
@@ -320,14 +329,14 @@ DispSync维护一个定期的基于硬件的VSYNC事件的模型。可使用该�
 
 ### vsyncPhaseOffsetNs
 
-这是软件VSYNC事件相对于HWComposer上报的VSYNC事件的相位偏移量（以纳秒计）。在SurfaceFlinger和基于Choreographer特性的应用程序在运行每一帧时，软件VSYNC事件都会产生。
+这是应用软件 VSYNC 事件相对于 HWComposer 上报的 HW VSYNC 事件的相位偏移量（以纳秒计）。在 SurfaceFlinger 和基于 Choreographer 特性的应用程序在运行每一帧时，应用软件 VSYNC 事件都会产生。
 
-此相位偏移允许最小延迟的调整，从应用程序（被Choreographer系统）唤醒的时间，到窗口图像最终结果被显示的时间。该值可以是正值（在HW VSYNC之后）或负值（在HW VSYNC之前）。将其设置为0将导致两个VSYNC周期的最小延迟，因为App和Surfaceflinger将在HW VSYNC到达时同时运行。将其设置为正数将导致最小延迟为：
+此相位偏移允许最小延迟的调整，范围从应用程序（被 Choreographer 系统）唤醒的时间，到窗口图像最终结果被显示的时间。该值可以是正值（在 HW VSYNC 之后）或负值（在 HW VSYNC 之前）。将其设置为'0'将导致两个 VSYNC 周期的最小延迟，因为 App 和 Surfaceflinger 将在 HW VSYNC 到达时同时运行。将其设置为正数将导致最小延迟为：
 ```C++
 (2 * VSYNC_PERIOD - (vsyncPhaseOffsetNs % VSYNC_PERIOD))
 ```
 
-请注意，减少这延迟量会使应用程序更可能没有及时准备好窗口内容映像。当这种情况发生时，延迟将最终导致增加一个额外的VSYNC周期，动画将停顿。因此，应该保守地调整这延迟量（或者至少在意识到正在进行权衡的情况下）。
+请注意，减少这延迟量会使应用程序更可能没有及时准备好窗口内容映像。当这种情况发生时，延迟将最终导致增加一个额外的 VSYNC 周期，动画将停顿。因此，应该保守地调整这延迟量（或者至少在意识到正在进行权衡的情况下）。
 
 在Nexus 5项目里该值为：
 ```C++
@@ -336,7 +345,7 @@ vsyncPhaseOffsetNs = 7500000;
 
 ### sfVsyncPhaseOffsetNs
 
-sfVsyncPhaseOffsetNs 是 SurfaceFlinger 组合操作运行时的相位偏移。
+sfVsyncPhaseOffsetNs 是 SurfaceFlinger 执行合成操作时的相位偏移。
 
 在Nexus 5项目里该值为：
 ```C++
