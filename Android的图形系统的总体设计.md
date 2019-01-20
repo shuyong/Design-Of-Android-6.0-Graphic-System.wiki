@@ -241,7 +241,7 @@ Main Thread: SurfaceFlinger as client side
 这样，应用程序、SurfaceFliner 和显示设备三者就在 VSYNC 信号指挥下按照统一的节拍进行工作，这就是 Choreographer 项目的目标。Choreographer ，翻译过来就是编舞者，项目如其名。
 
 因为在文档里用到 VSYNC 的术语比较多，下面对本文里的 VSYNC 术语做一个总结：
-* HW VSYNC : 有显示设备提供的硬件信号，表示缓冲区里的内容可以安全送往显示设备上。
+* HW VSYNC : 由显示设备提供的硬件信号，表示缓冲区里的内容可以安全送往显示设备上。在 Android 文档里也成为 HW_VSYNC_0。
 * SW VSYNC : 由软件生成的、和上述 HW VSYNC 同步的信号。之所以有 SW VSYNC 信号，是因为如果常开 HW VSYNC 信号，对功耗有影响。而且有些古老的硬件也不提供 HW VSYNC。在 Android 的文档里没有提到这个术语。这个 SW VSYNC 信号就是由 DispSync 模型控制的 DispSyncThread 线程周期性产生。
 * VSYNC & SF VSYNC : 相对于 SW VSYNC 信号有一个人为的相位偏移的事件。在 Android 文档里，事件和信号这两个术语的意思相差无几。这个事件由 EventThread 线程向 DispSyncThread 线程订阅相位偏移后，被 DispSyncThread 线程定时唤醒，然后对外发布事件。Android 文档里如果没有特别的说明( HW / SW )，指的就是这两个术语。
   - VSYNC : 指示应用软件开始为绘图工作了。这是应用得最多的事件。在 Android 文档里大多数也指的是这个事件。但其实在代码和 Systrace 的输出里，这个事件被命名为"VSYNC-app"。
@@ -353,6 +353,15 @@ sfVsyncPhaseOffsetNs = 5000000;
 ```
 
 ### 偏移算法说明
+
+DispSync 模型里对于 VSYNC 信号，关注的是周期时间(period)。也就是 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的误差要控制在一定的阈值以内。然后两者之间的关系，用相位偏移(phase offset)来表示。
+
+为了简化设计，DispSync 模型做了如下假设：
+* 时间"0"点是发生第一个 HW VSYNC 信号的时间点。
+* 不管 HW VSYNC 信号发生的周期如何抖动，都假定当前计算出来的周期，是从时间"0"点起一直运行到现在的。所以在算法里大量地使用了整数的除法运算"/"和求余"%"运算。
+* 也就是对于 HW VSYNC 真实发生的时间点，DispSync 模型实际上不关心。而是假设，HW VSYNC 信号应该就发生被周期时间(period)整除，或余数(误差)很小的时间点上。于是 SW VSYNC 信号的发生就定在这个时间点上。
+* 于是，相位偏移(phase offset)就成了求 SW VSYNC 的周期时间与 HW VSYNC 的周期时间之间的误差。
+
 
 ```
 DispSync
