@@ -452,7 +452,7 @@ kPresentTimeOffset = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0 退出栅栏(Retire f
 
 下面我们看看 VSYNC 和 SF VSYNC 事件的应用。
 
-![VSYNC 理想情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-02.eps)
+![VSYNC 理想情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-02.svg)
 
 画图说明
 
