@@ -290,7 +290,7 @@ addPresentFence() 向 DispSync 对象添加一个用于验证当前 VSYNC 事件
 
 本节讨论的是EventThread发送的 VSYNC 事件。该事件(VSYNC-app or VSYNC-sf)相对于标准的 SW VSYNC 信号有一个人为的相位偏移。这是因为当 HW VSYNC 信号发生时，系统正在往显示设备传送内容，系统处于忙碌状态。所以App绘制触发事件(VSYNC-app)和 Surfaceflinger 的合成绘制触发事件(VSYNC-sf)有不同的相位偏移，错开时间运行。这样可以使得整个系统的负载均衡，从而提高用户体验。
 
-应用和 SurfaceFlinger 渲染循环应同步到硬件 VSYNC。在 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口。应用处理等待的输入并生成帧 N+2。 
+应用和 SurfaceFlinger 渲染循环应同步到硬件 VSYNC。在 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口，应用处理等待的输入并生成帧 N+2。 
 
 与 VSYNC 同步会实现一致的延迟时间。它可以减少应用和 SurfaceFlinger 中的错误，以及相位内外显示设备之间的漂移。但是，这要假定应用和 SurfaceFlinger 的每帧时间没有很大变化。尽管如此，延迟至少为两帧。 
 
@@ -315,7 +315,13 @@ VSYNC_EVENT_PHASE_OFFSET_NS 和 SF_VSYNC_EVENT_PHASE_OFFSET_NS 根据高负载�
 
 退出栅栏(Retire fence)的有信号状态时间戳必须与 HW VSYNC 相符，即使在不使用偏移相位的设备上也是如此。否则，实际造成的错误会严重得多。智能面板通常有一个增量：退出栅栏(Retire fence)是对显示设备内存进行直接内存访问 (DMA) 的终点，但是实际的显示切换和 HW VSYNC 会晚一段时间。 
 
-PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置。它基于显示控制器和面板特性。从退出栅栏(Retire fence)时间戳到 HW VSYNC 信号的时间是以纳秒为单位进行测量。 
+PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置。它基于显示控制器和面板特性。从退出栅栏(Retire fence)时间戳到 HW VSYNC 信号的时间是以纳秒为单位进行测量。
+
+在 frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp 里，这两个宏被赋予两个固定的静态变量：
+```C++
+static const int64_t vsyncPhaseOffsetNs = VSYNC_EVENT_PHASE_OFFSET_NS;
+static const int64_t sfVsyncPhaseOffsetNs = SF_VSYNC_EVENT_PHASE_OFFSET_NS;
+```
 
 ## 偏移算法
 
@@ -425,7 +431,85 @@ mPhase 做为平均偏差值，代表着 mPeriod 的变化趋势：
 
 每次 DispSync 模型被外部用 DispSync::addPresentFence() 添加退出栅栏(Retire fence)时，都会用 Fence 的时间戳来校验相位偏移(mPhase)。如果最小均方误差大于阈值，则打开 HW VSYNC，启动重新同步过程过程，直到误差小于阈值。
 
-## VSYNC 和 SF VSYNC 的应用
+## VSYNC 和 SF VSYNC 的生成与应用
+
+### 事件的生成
+
+DispSyncThread 线程的工作原理很简单：就是睡眠，直到已注册的离当前最近的事件时间点到来，给感兴趣的回调函数发送完事件后，接着进入下一循环。
+
+```C++
+    virtual bool threadLoop() {
+        status_t err;
+        nsecs_t now = systemTime(SYSTEM_TIME_MONOTONIC);
+        nsecs_t nextEventTime = 0;
+
+        while (true) {
+            Vector<CallbackInvocation> callbackInvocations;
+
+            nsecs_t targetTime = 0;
+
+            { // Scope for lock
+                Mutex::Autolock lock(mMutex);
+
+                if (mStop) {
+                    return false;
+                }
+
+                if (mPeriod == 0) {
+                    err = mCond.wait(mMutex);
+                    if (err != NO_ERROR) {
+                        ALOGE("error waiting for new events: %s (%d)",
+                                strerror(-err), err);
+                        return false;
+                    }
+                    continue;
+                }
+
+                nextEventTime = computeNextEventTimeLocked(now);
+                targetTime = nextEventTime;
+
+                bool isWakeup = false;
+
+                if (now < targetTime) {
+                    err = mCond.waitRelative(mMutex, targetTime - now);
+
+                    if (err == TIMED_OUT) {
+                        isWakeup = true;
+                    } else if (err != NO_ERROR) {
+                        ALOGE("error waiting for next event: %s (%d)",
+                                strerror(-err), err);
+                        return false;
+                    }
+                }
+
+                now = systemTime(SYSTEM_TIME_MONOTONIC);
+
+                if (isWakeup) {
+                    mWakeupLatency = ((mWakeupLatency * 63) +
+                            (now - targetTime)) / 64;
+                    if (mWakeupLatency > 500000) {
+                        // Don't correct by more than 500 us
+                        mWakeupLatency = 500000;
+                    }
+                    if (kTraceDetailedInfo) {
+                        ATRACE_INT64("DispSync:WakeupLat", now - nextEventTime);
+                        ATRACE_INT64("DispSync:AvgWakeupLat", mWakeupLatency);
+                    }
+                }
+
+                callbackInvocations = gatherCallbackInvocationsLocked(now);
+            }
+
+            if (callbackInvocations.size() > 0) {
+                fireCallbackInvocations(callbackInvocations);
+            }
+        }
+
+        return false;
+    }
+```
+
+![VSYNC 唤醒时机](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-04.svg)
 
 VSYNC 和 SF VSYNC 的生成的算法在 DispSyncThread::computeListenerNextEventTimeLocked() 里：
 ```C++
@@ -452,10 +536,34 @@ kPresentTimeOffset = PRESENT_TIME_OFFSET_FROM_VSYNC_NS = 0 退出栅栏(Retire f
 
 下面我们看看 VSYNC 和 SF VSYNC 事件的应用。
 
+### 理想情况下相位偏移量的设置
+
+在 Android 的模拟器代码分支里：
+```C++
+VSYNC_EVENT_PHASE_OFFSET_NS    = 0
+SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
+```
+就是期望有下面这样理想的情况：
+
 ![VSYNC 理想情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-02.svg)
 
-画图说明
+在这种情况里，应用软件绘制的工作在SurfaceFliner合成工作开始前完成，这样，应用绘制的内容就可以在下一个 HW SYNC 信号到达时得到显示。这样的延迟最小。
 
+### 实际项目里相位偏移量的设置
+
+上一节所讲的是理想情况。但实际项目不能这样考虑。能在几个毫秒里完成绘制工作的一定是小程序，内容简单，人们也不会在乎它是否流畅。而人们在乎的那些软件，往往就是高负载的软件，例如，大型游戏、VR游戏、视频播放器等等。因此相位偏移量需要从高负载的场景进行设置。
+
+在 Android Nexus5 的模拟器代码分支里：
+```C++
+VSYNC_EVENT_PHASE_OFFSET_NS    = 7500000
+SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
+```
+
+![VSYNC 通常情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-03.svg)
+
+因为高负载的软件，很可能在一个周期时间里是完不成绘制一帧的工作的。因此在实际项目里，要确保的是 SurfaceFlinger 的合成工作，在系统高负载的情况下，也要能完成。这样，在多进程/线程的工作环境里，能提交新的绘制内容的窗口，将在下一次 HW VSYNC 信号到达时能显示出去。
+
+所以，在一个 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口，应用处理等待的输入并生成帧 N+2。这是通常情况。
 
 # 基于接口(interface)的设计
 
