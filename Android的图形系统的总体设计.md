@@ -561,9 +561,9 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 ![VSYNC 通常情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-03.svg)
 
-因为高负载的软件，很可能在一个周期时间里是完不成绘制一帧的工作的。因此在实际项目里，要确保的是 SurfaceFlinger 的合成工作，在系统高负载的情况下，也要能完成。这样，在多进程/线程的工作环境里，能提交新的绘制内容的窗口，将在下一次 HW VSYNC 信号到达时能显示出去。
+因为高负载的软件，很可能在一个周期时间里是完不成绘制一帧的工作的。因此在实际项目里，要确保的是 SurfaceFlinger 的合成工作，在系统高负载的情况下，在一个周期时间里一定能完成。这样，在多进程/线程的工作环境里，在上一个周期时间能提交新的绘制内容的窗口，将在下一次 HW VSYNC 信号到达时能显示出去。所以，SurfaceFlinger 的合成工作，比应用的绘制工作要先启动，这样合成操作在一个周期时间里有更多的工作时间和资源。
 
-所以，应用软件预测开始绘制的帧要显示到屏幕上的最小延迟为：
+所以，应用软件预测现在开始绘制的帧要显示到屏幕上的最小延迟为：
 ```C++
 (2 * VSYNC_PERIOD - (vsyncPhaseOffsetNs % VSYNC_PERIOD))
 ```
