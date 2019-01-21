@@ -27,5 +27,6 @@ pattern
 # 参考文件
 1. [SurfaceFlinger and Hardware Composer](https://source.android.com/devices/graphics/arch-sf-hwc)
 1. [SurfaceTexture](https://source.android.com/devices/graphics/arch-st)
+1. [Java多线程编程实战指南（设计模式篇）15.1 模式与模式间的联系](http://www.broadview.com.cn/book/506)
 
 
