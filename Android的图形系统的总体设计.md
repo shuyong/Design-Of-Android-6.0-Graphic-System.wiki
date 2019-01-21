@@ -311,17 +311,17 @@ VSYNC_EVENT_PHASE_OFFSET_NS 和 SF_VSYNC_EVENT_PHASE_OFFSET_NS 根据高负载�
 
 超过一两毫秒的延迟时间是非常明显的。因此建议集成彻底的自动化错误测试，以便在不显著增加错误计数的前提下最大限度减少延迟时间。 
 
-## VSYNC/退出偏移 
-
-退出栅栏(Retire fence)的有信号状态时间戳必须与 HW VSYNC 相符，即使在不使用偏移相位的设备上也是如此。否则，实际造成的错误会严重得多。智能面板通常有一个增量：退出栅栏(Retire fence)是对显示设备内存进行直接内存访问 (DMA) 的终点，但是实际的显示切换和 HW VSYNC 会晚一段时间。 
-
-PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置。它基于显示控制器和面板特性。从退出栅栏(Retire fence)时间戳到 HW VSYNC 信号的时间是以纳秒为单位进行测量。
-
 在 frameworks/native/services/surfaceflinger/SurfaceFlinger.cpp 里，这两个宏被赋予两个固定的静态变量：
 ```C++
 static const int64_t vsyncPhaseOffsetNs = VSYNC_EVENT_PHASE_OFFSET_NS;
 static const int64_t sfVsyncPhaseOffsetNs = SF_VSYNC_EVENT_PHASE_OFFSET_NS;
 ```
+
+## VSYNC/退出偏移 
+
+退出栅栏(Retire fence)的有信号状态时间戳必须与 HW VSYNC 相符，即使在不使用偏移相位的设备上也是如此。否则，实际造成的错误会严重得多。智能面板通常有一个增量：退出栅栏(Retire fence)是对显示设备内存进行直接内存访问 (DMA) 的终点，但是实际的显示切换和 HW VSYNC 会晚一段时间。 
+
+PRESENT_TIME_OFFSET_FROM_VSYNC_NS 在设备的 BoardConfig.mk Makefile 中设置。它基于显示控制器和面板特性。从退出栅栏(Retire fence)时间戳到 HW VSYNC 信号的时间是以纳秒为单位进行测量。
 
 ## 偏移算法
 
