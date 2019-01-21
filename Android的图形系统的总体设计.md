@@ -435,7 +435,7 @@ mPhase 做为平均偏差值，代表着 mPeriod 的变化趋势：
 
 ### 事件的生成
 
-DispSyncThread 线程的工作原理很简单：就是睡眠，直到已注册的离当前最近的事件时间点到来，给感兴趣的回调函数发送完事件后，接着进入下一循环。
+DispSyncThread 线程的工作原理很简单：就是睡眠，直到已注册的离当前最近的事件时间点到来，给感兴趣的回调函数发送完事件后，接着进入下一个睡眠循环。
 
 ```C++
     virtual bool threadLoop() {
@@ -553,7 +553,7 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 上一节所讲的是理想情况。但实际项目不能这样考虑。能在几个毫秒里完成绘制工作的一定是小程序，内容简单，人们也不会在乎它是否流畅。而人们在乎的那些软件，往往就是高负载的软件，例如，大型游戏、VR游戏、视频播放器等等。因此相位偏移量需要从高负载的场景进行设置。
 
-在 Android Nexus5 的模拟器代码分支里：
+在 Android Nexus5 的代码分支里：
 ```C++
 VSYNC_EVENT_PHASE_OFFSET_NS    = 7500000
 SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
@@ -562,6 +562,11 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 ![VSYNC 通常情况](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/DispSync-03.svg)
 
 因为高负载的软件，很可能在一个周期时间里是完不成绘制一帧的工作的。因此在实际项目里，要确保的是 SurfaceFlinger 的合成工作，在系统高负载的情况下，也要能完成。这样，在多进程/线程的工作环境里，能提交新的绘制内容的窗口，将在下一次 HW VSYNC 信号到达时能显示出去。
+
+所以，应用软件预测开始绘制的帧要显示到屏幕上的最小延迟为：
+```C++
+(2 * VSYNC_PERIOD - (vsyncPhaseOffsetNs % VSYNC_PERIOD))
+```
 
 所以，在一个 VSYNC 事件中，显示设备开始显示帧 N，而 SurfaceFlinger 开始为帧 N+1 合成窗口，应用处理等待的输入并生成帧 N+2。这是通常情况。
 
