@@ -284,7 +284,7 @@ addPresentFence() 向 DispSync 对象添加一个用于验证当前 VSYNC 事件
 * 相位偏差：mPhase，也就是 SW VSYNC 与 HW VSYNC 的偏差值。
 * 估计值和观测值的误差：mError。
 * 观测值：mResyncSamples，也就是通过 addResyncSample() 加入的 HW VSYNC 的时间戳。当底层系统不发送 HW VSYNC 时，该值为 Fake VSYNC 的时间戳。
-* 校验值：mPresentFences / mPresentTimes。退出栅栏(Retire fence)发出信号时的时间戳。该时间戳一定是 HW VSYNC 的时间戳，所以可以校验估计值。当误差差值超过阈值，则启动重新同步流程，直到误差值低于阈值为止。
+* 校验值：mPresentFences / mPresentTimes。退出栅栏(Retire fence)发出信号时的时间戳。该时间戳一定是 HW VSYNC 的时间戳，所以可以校验估计值。当误差值超过阈值，则启动重新同步流程，直到误差值低于阈值为止。
 
 ## VSYNC 偏移 
 
