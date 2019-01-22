@@ -19,6 +19,22 @@ pattern
 * Active Object
 * Half-Sync/Half-Async
 
+## 架构设计与组合模式
+Architecture
+Integrated, 
+Connected 
+Patterns 
+
+Design Patterns for Concurrency
+* Producer-Consumer
+* Active Object
+
+Architectural Patterns for Concurrency
+* Half-Sync/Half-Async
+
+画图。参见文档。 
+
+
 # 算法
 合成流程中的算法
 
