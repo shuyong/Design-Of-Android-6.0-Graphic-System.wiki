@@ -74,7 +74,7 @@ Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明�
 
 ANativeWindowBuffer 与 ANativeWindow 都是用 C 语言定义的接口(interface)：
 
-[ANativeWindowBuffer 与 ANativeWindow 的类图](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20%26%20Buffer%20Class%20Diagram.svg)
+[ANativeWindowBuffer 与 ANativeWindow 的类图](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20&%20Buffer%20Class%20Diagram.svg)
 
 在这其中，结构成员"handle : buffer_handle_t"就是对底层 Buffer 的访问指针。对这种底层 gralloc buffer 设计上的要求，见下面的章节讨论。
 
