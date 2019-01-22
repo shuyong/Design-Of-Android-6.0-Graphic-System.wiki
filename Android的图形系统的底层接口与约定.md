@@ -2,21 +2,21 @@
 
 ## 契约式编程
 
-Android系统大致可以分成上下两个部分。上部是和硬件无关的抽象的平台，下部则是和硬件相关的、需要移植的底层。之间则是用硬件抽象层(Hardware Abstraction Layer / HAL)来划分： 
-* Android HAL[硬件抽象层]是硬件和软件之间的桥梁。 
-* Android HAL允许Android应用程序/框架与设备驱动程序进行通信，并操控硬件。 
-* Android HAL提供了C/C++层面，下面是一个基于厂商的特定实现。 
-* 大多数基于特定厂商的硬件的设备操控的实现都是在Android HAL中完成，而不是在设备驱动程序中完成，其中一个原因就是：设备驱动程序（开源许可证GPL）和HAL（Apache许可证）之间的许可证差异。所以，HAL的设计可以为厂商提供更多的抽象级别的接口和知识产权保护。 
+Android 系统大致可以分成上下两个部分。上部是和硬件无关的抽象的平台，下部则是和硬件相关的、需要移植的底层。之间则是用硬件抽象层(Hardware Abstraction Layer / HAL)来划分： 
+* Android HAL(硬件抽象层)是硬件和软件之间的桥梁。 
+* Android HAL 允许 Android 应用程序/框架与设备驱动程序进行通信，并操控硬件。 
+* Android HAL 提供了 C/C++ 层面的接口(interface)，下面是一个基于厂商的特定实现。 
+* 大多数基于特定厂商的硬件的设备操控的实现都是在 Android HAL 中完成，而不是在设备驱动程序中完成，其中一个原因就是：设备驱动程序（开源许可证 GPL）和 HAL（Apache 许可证）之间的许可证差异。所以，HAL 的设计可以为厂商提供更多的抽象级别的接口和知识产权保护。 
 
-在Android系统的进化过程中，HAL一直尽可能地保持着稳定。旧接口一般不会修改，而是通过扩展新接口方式保证后向兼容。而且，HAL还要求保证C/C++编程语言兼容。因为从Linux设备驱动到底层的接口库，还有EGL/OpenGLES，都是C语言的函数接口。而Android framework是用C++编程。所以为了保证从上到下调用无碍，又要体现面向对象的编程思想，HAL采用了很多C/C++混编的技巧。其中最典型的技巧就是用C语言结构(struct)头部一致性实现单继承，再用函数指针做结构成员实现接口(interface)类，而该接口(interface)类在C++的环境里可以被实现类继承，并实现其中的接口。而且该C++的实现类还可以在C语言的代码库里，例如EGL/OpenGLES，被调用到。上下通畅无碍，这是很值得借鉴的编程经验。
+在 Android 系统的进化过程中，HAL 一直尽可能地保持着稳定。旧接口一般不会修改，而是通过扩展新接口方式保证后向兼容。而且，HAL 还要求保证 C/C++ 编程语言兼容。因为从 Linux 设备驱动到底层的接口库，还有 EGL / OpenGLES，都是 C 语言的函数接口。而 Android framework 是用 C++ 编程。所以为了保证从上到下调用无碍，又要体现面向对象的编程思想，HAL 采用了很多 C/C++ 混编的技巧。其中最典型的技巧就是用 C 语言结构(struct)头部一致性实现单继承，再用函数指针做结构成员实现接口(interface)类，而该接口(interface)类在 C++ 的环境里可以被实现类继承，并实现其中的接口。而且该 C++ 的实现类还可以在 C 语言的代码库里，例如 EGL / OpenGLES，被调用到。上下通畅无碍，这是很值得借鉴的编程经验。
 
-相比之下，Android framework层的代码变动就大很多。典型的就是Graphic相关的类，例如GraphicBuffer类和Surface类，为了增加新功能和优化显示效率，基本上Android每一个大版本的升级都会有大变动。这为代码复用带来了很大的麻烦。同时，在Android的文档库里，经常将HAL的接口约定和Framework层的实现混杂在一起进行说明。这对于分析和理解Android本身的代码没有问题。但是如果要复用HAL代码而重新实现一套Framework层，要将两者区分开，也是一个挑战。
+相比之下，Android framework 层的代码变动就大很多。典型的就是 Graphic 相关的类，例如 GraphicBuffer 类和 Surface 类，为了增加新功能和优化显示效率，基本上 Android 每一个大版本的升级都会有大变动。这为代码复用带来了很大的麻烦。同时，在 Android 的文档库里，经常将 HAL 的接口约定和 Framework 层的实现混杂在一起进行说明。这对于分析和理解 Android 本身的代码没有问题。但是如果要复用 HAL 代码而重新实现一套 Framework 层，要将两者区分开，也是一个挑战。
 
-因此，我们不但要知道HAL所实现的功能的目标，还需要知道HAL完成功能所需要的条件。这些条件，不但包括调用的参数的定义和范围，还包括调用对象的有限状态机，对象间的序列图和协作图，以及各种假设。只有了解了这些，才可以更好地了解Android系统的工作方式，以及更好地复用Android系统的代码。
+因此，我们不但要知道 HAL 所实现的功能的目标，还需要知道 HAL 完成功能所需要的条件。这些条件，不但包括调用的参数的定义和范围，还包括调用对象的有限状态机，对象间的序列图和协作图，以及各种假设。只有了解了这些，才可以更好地了解 Android 系统的工作方式，以及更好地复用 Android 系统的代码。
 
-## Android的图形系统的底层接口(interface)类的代码分布 
+## Android 的图形系统的底层接口(interface)类的代码分布 
 
-Android的图形系统的底层接口(interface)类的声明所涉及到头文件并不多：
+Android 的图形系统的底层接口(interface)类的声明所涉及到头文件并不多：
 ``` 
 * hardware/libhardware/include/hardware/fb.h 
 * hardware/libhardware/include/hardware/gralloc.h 
@@ -35,73 +35,73 @@ Android的图形系统的底层接口(interface)类的声明所涉及到头文�
 
 下面是这些文件的功能介绍。 
 
-### HAL设备通用模型 
+### HAL 设备通用模型 
 
-在文件hardware.h中，声明了Android HAL对设备描述的最通用的模型。设备模型被划分为模块接口(hw_module_t)和设备接口(hw_device_t)。模块接口(hw_module_t)一定会有模块方法(hw_module_methods_t)。模块方法(hw_module_methods_t)至少含有一个open()方法，以便能打开硬件设备，获得相应的设备接口(hw_device_t)。设备接口(hw_device_t)至少包含一个close()方法，以便能关闭硬件设备。 
+在文件 hardware.h 中，声明了 Android HAL 对设备描述的最通用的模型。设备模型被划分为模块接口(hw_module_t)和设备接口(hw_device_t)。模块接口(hw_module_t)一定会有模块方法(hw_module_methods_t)。模块方法(hw_module_methods_t)至少含有一个 open() 方法，以便能打开硬件设备，获得相应的设备接口(hw_device_t)。设备接口(hw_device_t)至少包含一个 close() 方法，以便能关闭硬件设备。 
 
 相关的概念和用法，见后面的类图。
 
 ### 图形系统相关设备 
 
-Android的图形系统的底层会涉及到以下设备： 
-* 帧缓冲设备(framebuffer_device_t)，声明于fb.h，继承自设备接口(hw_device_t)。就是对显示设备(如LCD/HDMI)的抽象描述。一台Android设备，至少有一个物理显示设备(LCD或HDMI)。也许会同时存在LCD/HDMI两个物理显示设备，同时具有多个虚拟显示设备。每一个显示设备，就对应一个framebuffer_device_t对象。 
-* 合成器模块(hwc_module_t) / 合成器设备(hwc_composer_device_1_t)，声明于hwcomposer.h/hwcomposer_defs.h。合成器模块(hwc_module_t)继承自模块接口(hw_module_t)。合成器设备(hwc_composer_device_1_t)继承自设备接口(hw_device_t)。合成器的概念和用途有点复杂。后面会详细讨论。 
-* 电源模块power_module_t，声明于power.h，继承自模块接口(hw_module_t)。显示设备的开/关，会使用到这个模块接口。 
+Android 的图形系统的底层会涉及到以下设备： 
+* 帧缓冲设备(framebuffer_device_t)，声明于 fb.h，继承自设备接口(hw_device_t)。就是对显示设备(如 LCD / HDMI)的抽象描述。一台 Android 设备，至少有一个物理显示设备(LCD 或 HDMI)。也许会同时存在 LCD / HDMI 两个物理显示设备，同时具有多个虚拟显示设备。每一个显示设备，就对应一个 framebuffer_device_t 对象。 
+* 合成器模块(hwc_module_t) / 合成器设备(hwc_composer_device_1_t)，声明于 hwcomposer.h / hwcomposer_defs.h。合成器模块(hwc_module_t)继承自模块接口(hw_module_t)。合成器设备(hwc_composer_device_1_t)继承自设备接口(hw_device_t)。合成器的概念和用途有点复杂。后面会详细讨论。 
+* 电源模块 power_module_t，声明于 power.h，继承自模块接口(hw_module_t)。显示设备的开/关，会使用到这个模块接口。 
 
 ### 图形设备处理的对象：Buffer 
 
-从Android的图形系统底层到应用程序都会应用到的两个的最重要概念：Buffer / Window，声明于window.h。两个接口(interface)分别是：ANativeWindowBuffer(Android Native Window Buffer) / ANativeWindow(Android Native Window)，名字不言自明。这两者都继承自Android本地接口(android_native_base_t)。 
+从 Android 的图形系统底层到应用程序都会应用到的两个的最重要概念：Buffer / Window，声明于 window.h。两个接口(interface)分别是：ANativeWindowBuffer(Android Native Window Buffer) / ANativeWindow(Android Native Window)，名字不言自明。这两者都继承自 Android 本地接口(android_native_base_t)。 
 
-Android本地接口(android_native_base_t)声明了引用计数接口(reference-counting interface)，可以在C语言级别实现智能指针，使得继承它的子类可以具有自我管理生命周期的功能。 
+Android 本地接口(android_native_base_t)声明了引用计数接口(reference-counting interface)，可以在 C 语言级别实现智能指针，使得继承它的子类可以具有自我管理生命周期的功能。 
 
-Android本地资源接口(native_handle_t)，声明于native_handle.h，用于描述用文件句柄方式跨越进程边界的共享资源。ANativeWindowBuffer就是一种很典型的需要跨越进程边界的共享资源。Buffer只有跨越进程边界进行共享，才能实现zero-copy功能。所以ANativeWindowBuffer就包含有一个Buffer资源接口(buffer_handle_t，native_handle_t的别名)成员。 
+Android 本地资源接口(native_handle_t)，声明于 native_handle.h，用于描述用文件句柄方式跨越进程边界的共享资源。ANativeWindowBuffer 就是一种很典型的需要跨越进程边界的共享资源。Buffer 只有跨越进程边界进行共享，才能实现 zero-copy 功能。所以 ANativeWindowBuffer 就包含有一个 Buffer 资源接口(buffer_handle_t，native_handle_t 的别名)成员。 
 
-图形格式(format)/图形变换(transformation)算法/颜色空间(colorspace)的相关定义，声明于graphics.h。 
+图形格式(format)、图形变换(transformation)算法、颜色空间(colorspace)的相关定义，声明于 graphics.h。 
 
-### Buffer的管理 
+### Buffer 的管理 
 
-Buffer资源(buffer_handle_t)归属于gralloc(graphics alloc)模块，声明于gralloc.h。gralloc模块就是对Buffer资源的管理模块，参加文档[1]。该模块也是很通常地分为两个部分：gralloc_module_t(继承自hw_module_t) / alloc_device_t(继承自hw_device_t)。后面对gralloc模块的表述，是指整体功能，不区分具体哪个类。 
+Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明于 gralloc.h。gralloc 模块就是对 Buffer 资源的管理模块，参加文档[1]。该模块也是很通常地分为两个部分：gralloc_module_t(继承自 hw_module_t) / alloc_device_t(继承自 hw_device_t)。后面对 gralloc 模块的表述，是指整体功能，不区分具体哪个类。 
 
 ### 同步机制 
 
-基于LINUX的原子同步机制，数据结构和函数声明于sync.h，实现于sync.c。我们需要某种OS级别的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。关于同步机制，在后面有详细的讨论。
+基于 Linux 的原子同步机制，数据结构和函数声明于 sync.h，实现于 sync.c。我们需要某种 OS 级别的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。关于同步机制，在后面有详细的讨论。
 
-# Buffer的设计 
+# Buffer 的设计 
 
 类图 
 
 ## 基本功能
-做为Buffer的管理模块，gralloc模块有6个基本功能： 
-* 申请alloc()/释放free()缓冲区。 
-* 锁定lock()/解锁unlock()缓冲区。锁定lock()缓冲区，意味着该缓冲区内存对于当前设备可用。当前设备将立即在内存中绘制内容。解锁unlock()缓冲区，意味着当前设备结束绘制，该缓冲区可以交给其它设备使用。 
-* 注册registerBuffer()/解除注册unregisterBuffer()缓冲区。用于跨进程的操作。当本进程得到一个别的进程已申请好的Buffer时，需要向底层系统注册registerBuffer()，以便底层系统进行相应的操作，例如映射内存，使得本进程能操作相应的Buffer。反之，当本进程不再需要该Buffer时，需要进行解除注册unregisterBuffer()操作，以便底层系统进行相应的操作，例如解除映射，对象自减计数等等，使得跨进程的Buffer对象状态一致，可以进行自我生命周期管理。 
+做为 Buffer 的管理模块，gralloc 模块有6个基本功能： 
+* 申请 alloc() / 释放 free() 缓冲区。 
+* 锁定 lock() / 解锁 unlock() 缓冲区。锁定 lock() 缓冲区，意味着该缓冲区内存对于当前调用者可用。当前调用者将立即在内存中绘制内容。解锁 unlock() 缓冲区，意味着当前调用者结束绘制，该缓冲区可以交给其它设备使用。 
+* 注册 registerBuffer() / 解除注册 unregisterBuffer() 缓冲区。用于跨进程的操作。当本进程得到一个别的进程已申请好的 Buffer 时，需要向底层系统注册 registerBuffer()，以便底层系统进行相应的操作，例如映射内存，使得本进程能操作相应的 Buffer。反之，当本进程不再需要该 Buffer 时，需要进行解除注册 unregisterBuffer() 操作，以便底层系统进行相应的操作，例如解除映射，对象自减计数等等，使得跨进程的 Buffer 对象状态一致，可以进行自我生命周期管理。 
 
 ## 共享机制
-由于gralloc buffer跨多个进程共享，必须真正地跨进程共享内容和引用计数。这是一个gralloc buffer的概念，它基于文件描述符引用计数。 
+由于 gralloc buffer 跨多个进程共享，必须真正地跨进程共享内容和引用计数。这是一个 gralloc buffer 的概念，它基于文件描述符引用计数。 
 
-把gralloc buffer想像为一个文件，存在多个文件描述符共同访问同一个文件。就像kernel对待普通文件会发生什么一样，kernel用打开的文件描述符来跟踪它。要跨进程传输一个gralloc buffer，你可以使用标准的kernel功能，在一个socket带外数据上传输一个文件的描述符。 
+把 gralloc buffer 想像为一个文件，存在多个文件描述符共同访问同一个文件。就像 kernel 对待普通文件会发生什么一样，kernel 用打开的文件描述符来跟踪它。要跨进程传输一个 gralloc buffer，你可以使用标准的 kernel 功能，在一个 socket 带外数据上传输一个文件的描述符。 
 
-因此，当一个gralloc缓存区在两个进程之间共享，每个进程都有它自己的GraphicBuffer对象，每个对象都有它自己的引用计数(refcount)，这些都是共享同一个底层的gralloc buffer（但有不同的打开着的描述符）。共享通过调用GraphicBuffer::flatten序列化和GraphicBuffer::unflatten反序列化它。 GraphicBuffer::unflatten将调用BufferMapper::registerBuffer，以确保底层的缓存区句柄的引用计数是正确的。 
+因此，当一个 gralloc 缓存区在两个进程之间共享，每个进程都有它自己的 GraphicBuffer 对象，每个对象都有它自己的引用计数(refcount)，这些都是共享同一个底层的 gralloc buffer（但有不同的打开着的描述符）。共享通过调用 GraphicBuffer::flatten 序列化和 GraphicBuffer::unflatten 反序列化它。GraphicBuffer::unflatten 将调用 BufferMapper::registerBuffer，以确保底层的缓存区句柄的引用计数是正确的。 
 
-当GraphicBuffer的引用计数变为零，析构函数会调用free_handle，名字为BufferMapper::unregisterBuffer的方法，它将关闭文件描述符，从而递减gralloc buffer的引用计数。 
+当 GraphicBuffer 的引用计数变为零，析构函数会调用 free_handle，名字为 BufferMapper::unregisterBuffer 的方法，它将关闭文件描述符，从而递减 gralloc buffer 的引用计数。 
 
 
-## 实现Buffer时需要考虑的硬件因素 
+## 实现 Buffer 时需要考虑的硬件因素 
 
-ANativeWindowBuffer是一个接口(interface)，对上是屏蔽了硬件细节的抽象的方法。但对于具体实现，需要了解很多底层的硬件特性。 
+ANativeWindowBuffer 是一个接口(interface)，对上是屏蔽了硬件细节的抽象的方法。但对于具体实现，需要了解很多底层的硬件特性。 
 
-ANativeWindowBuffer的设计，有5个基本参数： 
+ANativeWindowBuffer 的设计，有5个基本参数： 
 * width 
 * height 
 * stride 
 * format 
 * usage 
 
-宽度(width)和高度(height)，代表图形的2D尺寸。当描述图形缓冲区的尺寸时，需要注意两点。首先，我们需要理解维度的单位。如果尺寸用像素表示，那么我们需要理解如何将像素转换为位。为此我们需要知道颜色编码格式。 
+宽度(width)和高度(height)，代表图形的 2D 尺寸。当描述图形缓冲区的尺寸时，需要注意两点。首先，我们需要理解维度的单位。如果尺寸用像素表示，那么我们需要理解如何将像素转换为位。为此我们需要知道颜色编码格式。 
 
-颜色格式(format)就是用于标识颜色编码格式。常用颜色格式有RGBA_8888，是每像素32位(每个像素有4个组分：红、绿、蓝和alpha混合，每个8位)，RGB_565 是每个像素16位(5位为红色和蓝色，6位为绿色)。此外，还有YUV格式。 
+颜色格式(format)就是用于标识颜色编码格式。常用颜色格式有 RGBA_8888，是每像素32位(每个像素有4个组分：红、绿、蓝和alpha混合，每个8位)，RGB_565 是每个像素16位(5位为红色和蓝色，6位为绿色)。此外，还有YUV格式。 
 
-影响图形缓冲区物理尺寸的第二个重要因素是它的步幅(stride)。有些地方也称为pitch。为了理解步幅，可见下图。 
+影响图形缓冲区物理尺寸的第二个重要因素是它的步幅(stride)。有些地方也称为 pitch。为了理解步幅，可见下图。 
  
 
 我们可以把内存缓冲区看作像素行和列的矩阵排列。列组成行。步幅被定义为所需要的从一条缓冲线(扫描线)的开始计数到下一条缓冲线的像素的数量(或字节，取决于描述的单位)。如上图所示，步幅必须至少等于缓冲区的宽度，但是也可以无碍地大于宽度。步幅和宽度（步幅宽度）之间的差别只是浪费了内存，而由此带来的好处是，用于存储图像或图形的内存可能不是连续的。那么，步幅是从哪里来的呢？由于硬件实现的复杂性、存储器带宽优化和其他限制，访问图形存储器的硬件可能要求缓冲区是若干字节的倍数。例如，如果对于特定的硬件模块，线路地址需要对齐到64字节，那么存储器宽度需要是64字节的倍数。如果此约束导致得到比请求时更长的扫描线，则缓冲步幅与宽度不同。步幅的另一个动机是缓冲区重用：想象一下，你想在另一个图像中引用裁剪图像。在这种情况下，裁剪（内部）图像具有不同于宽度的步幅。见下图。 
@@ -113,7 +113,7 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 显然，颜色格式和usage标志之间可能存在某种耦合。例如，如果usage参数指示缓冲区由相机写入并由视频编码器读取，则格式必须为两个硬件模块所接受。 
 
-如果软件需要访问缓冲区内容（或读或写），那么Buffer需要确保从物理地址空间到CPU的虚拟地址(virtual address)空间的映射以及缓存(cache)保持一致。 
+如果软件需要访问缓冲区内容（或读或写），那么 Buffer 需要确保从物理地址空间到CPU的虚拟地址(virtual address)空间的映射以及缓存(cache)保持一致。 
 
 ## 影响图形内存布局的其它因素
 
@@ -125,7 +125,7 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 ### 颜色空间，格式和内存布局(Color Space, Formats and Memory Layout)
 
-这里有几种颜色空间，其中最熟悉的是YCbCr（图像）和RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些RGB编码例子包括RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr编码格式通常采用色度子采样。 
+这里有几种颜色空间，其中最熟悉的是 YCbCr（图像）和 RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些 RGB 编码例子包括 RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr 编码格式通常采用色度子采样。 
 
 因为我们的眼睛对颜色不像对灰度那么敏感，所以色度通道的采样率可以比亮度通道的采样率低，而感知质量只有很小的损失。所使用的子采样方案不一定决定内存布局。例如，对于4:2:0子采样格式NV12和YV12，存在两个非常不同的内存布局， 
 
@@ -141,7 +141,7 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 ### 压缩(Compression)
 
-如果生产者和消费者都是同一片上系统(SoC)的硬件组件，则其可以写和读通用的专有压缩数据格式，并动态地解压缩数据(例如，在处理像素数据之前使用芯片内的内存，通常是SRAM)。 
+如果生产者和消费者都是同一片上系统(SoC)的硬件组件，则其可以写和读通用的专有压缩数据格式，并动态地解压缩数据(例如，在处理像素数据之前使用芯片内的内存，通常是 SRAM)。 
 
 ### 内存连续性(Memory Contiguity)
 
@@ -155,15 +155,15 @@ ANativeWindowBuffer的设计，有5个基本参数：
 
 ### 缓存一致性(Cache Coherence)
 
-如果软件需要访问图形缓冲区，那么CPU的读取和/或写入，需要访问正确的数据。保持缓存一致性是Buffer的职责之一。不必要的刷新缓存，或者在一些SoC上启用总线侦听，以保持跨图形硬件和CPU的内存视图的一致性，这些行为会浪费电力，并且可能增加延迟。因此，Buffer也需要采用特定于平台的同步机制。 
+如果软件需要访问图形缓冲区，那么 CPU 的读取和/或写入，需要访问正确的数据。保持缓存一致性是 Buffer 的职责之一。不必要的刷新缓存，或者在一些 SoC 上启用总线侦听，以保持跨图形硬件和 CPU 的内存视图的一致性，这些行为会浪费电力，并且可能增加延迟。因此，Buffer 也需要采用特定于平台的同步机制。 
 
 ### 在内存中锁定页面(Locking Pages in RAM)
 
-在CPU和图形硬件之间共享内存的另一个方面是确保在硬件使用内存页时，不会将内存页刷新到交换文件。目前在Android设备上的LINUX没有使能交换文件的配置，但使能该配置确实是可行的。lock()函数应该在内存中锁定内存页。 
+在 CPU 和图形硬件之间共享内存的另一个方面是确保在硬件使用内存页时，不会将内存页刷新到交换文件。目前在 Android 设备上的 Linux 没有使能交换文件的配置，但使能该配置确实是可行的。lock() 函数应该在内存中锁定内存页。 
 
 一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
-# Buffer基于生命周期的管理
+# Buffer 基于生命周期的管理
 
 有限状态机。
 
@@ -179,11 +179,11 @@ ANativeWindow / Surface
 
 # HWComposer 的接口与约定
 
-从前面的文档我们了解到，Android中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在Android里的专有对象就是表面(Surface)。SurfaceFlinger实际上是使用OpenGL(GPU)来合成不同的屏幕和表面(Surface)。
+从前面的文档我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在Android里的专有对象就是表面(Surface)。SurfaceFlinger实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
 
-在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个SurfaceFlinger中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU或2D硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了GPU负载，潜在地提高了性能。
+在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个 SurfaceFlinger 中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU 或 2D 硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了 GPU 负载，潜在地提高了性能。
 
-因此可以认为，Android硬件合成器(Hardware Composer / HWC)是一个抽象的2D合成器的软件库。它可以将GPU负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻GPU的负荷。基于HWC HAL，芯片厂商可以实现他们专有的2D合成器的软件库，其中集成了芯片平台的2D硬件合成器。
+因此可以认为，Android 硬件合成器(Hardware Composer / HWC)是一个抽象的 2D 合成器的软件库。它可以将 GPU 负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻 GPU 的负荷。基于 HWC HAL，芯片厂商可以实现他们专有的 2D 合成器的软件库，其中集成了芯片平台的 2D 硬件合成器。
 
 如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 图形渲染的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。因此，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
 
@@ -198,15 +198,15 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 
 类图
 
-在Android 6.0时，还是HWComposer 1.1的接口。这个版本在性能上，在同步约定上还有不完善的地方。在Android 7.0以后，将使用更新HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
+在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
 
-# Framebuffer Device的接口与约定
+# Framebuffer Device 的接口与约定
 
-Framebuffer Device可以被认为是HWComposer 1.0。新的HWComposer 1.1接口已经替代Framebuffer Device接口。在Android代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在HWComposer 1.1 / 2.0上面。
+Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接口已经替代 Framebuffer Device 接口。在 Android 代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于 Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在 HWComposer 1.1 / 2.0 上面。
 
 类图
 
-# EGL/OpenGLES Android extension 
+# EGL / OpenGLES Android extension 
 
 OpenGL ES (GLES) 定义了用于与 EGL 结合使用的图形渲染 API。EGI 是一个规定如何通过操作系统创建和访问窗口的库（要绘制纹理多边形，请使用 GLES 调用；要将渲染放到屏幕上，请使用 EGL 调用）。 
 
@@ -220,9 +220,9 @@ EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为“pbuffer”），
 
 EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调用 eglSwapBuffers() 来提交当前帧。方法名称来自传统的前后缓冲区交换，但实际实现可能会有很大的不同。 
 
-一个 Surface 一次只能与一个 EGLSurface 关联（您只能将一个生产方连接到一个 BufferQueue），但是如果您销毁该 EGLSurface，它将与该 BufferQueue 断开连接，并允许其他内容连接到该 BufferQueue。 
+一个 Surface 一次只能与一个 EGLSurface 关联（你只能将一个生产方连接到一个 BufferQueue），但是如果您销毁该 EGLSurface，它将与该 BufferQueue 断开连接，并允许其他内容连接到该 BufferQueue。 
 
-通过更改“当前”EGLSurface，指定线程可在多个 EGLSurface 之间进行切换。一个 EGLSurface 一次只能在一个线程上处于当前状态。 
+通过更改“当前” EGLSurface，指定线程可在多个 EGLSurface 之间进行切换。一个 EGLSurface 一次只能在一个线程上处于当前状态。 
 
 要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，您可以自由地在它们之间转换。
 
@@ -231,41 +231,41 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
 有限状态机图。本地的。C/S模式的。FBO用途的。 
 
 ## 限制与问题
-在绘图或合成时，当我们有内容要向一个gralloc buffer绘制，我们必须用它创建一个EGLImage，并创建一个GL纹理对象包装这个EGLImage。 
+在绘图或合成时，当我们有内容要向一个 gralloc buffer 绘制，我们必须用它创建一个 EGLImage，并创建一个 GL 纹理对象包装这个 EGLImage。 
 
-我们没有的好方法从一个GL纹理中取消附着gralloc buffer。一种方法是用另外一个新的gralloc buffer去附着这个EGLImage，从而释放出旧的gralloc buffer。 
+我们没有的好方法从一个 GL 纹理中取消附着 gralloc buffer。一种方法是用另外一个新的 gralloc buffer 去附着这个 EGLImage，从而释放出旧的 gralloc buffer。 
 
-另一种方法是只销毁GL纹理对象（然后每次重新创建它）。 
+另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。 
 
-相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个OpenGL纹理，这样，当它为了它的合成绑定一个新的GraphicBuffer时，就会自动解除前一个GraphicBuffer的绑定！ 
+相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
 
-# VSYNC信号的接口与约定
+# VSYNC 信号的接口与约定
 
-对于VSYNC信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在Linux OS层面看到的VSYNC信号，已经不是当初VSYNC信号的含义了，但术语被保留了下来。一个明显的例子就是VSYNC信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为Android软件的开发人员，只需要记住，见到了VSYNC信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+对于 VSYNC 信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 实现 VSYNC 的目标很简单：VSYNC 可将某些事件同步到显示设备的刷新周期。应用总是在 VSYNC 边界上开始绘制，而 SurfaceFlinger 总是在 VSYNC 边界上进行合成。这样可以消除卡顿，并提升图形的视觉表现。 
 
-VSYNC的接口很简单，它归属于显示设备，因此在Hardware Composer (HWC)接口提供。在HWC接口(interface)中，VSYNC接口就是一个函数指针，用于指示要为 VSYNC 实现的函数：
+VSYNC 的接口很简单，它归属于显示设备，因此在 Hardware Composer (HWC) 接口中提供。在 HWC 接口(interface)中，VSYNC 接口就是一个函数指针，用于指示要为 VSYNC 实现的函数：
 ```
 int (waitForVsync*) (int64_t *timestamp) 
 ```
 
-LCD显示器一般的刷新率为60HZ，也就是大约16.67ms产生硬件VSYNC信号。而这个VSYNC接口关注点在于可供软件预测的时间戳。在发生 VSYNC 并返回实际 VSYNC 的时间戳之前，这个函数会处于阻塞状态。每次发生 VSYNC 时，都必须发送一条消息。客户端会以指定的间隔收到 VSYNC 时间戳，或者以 1 为间隔连续收到 VSYNC 时间戳。你必须实现最大延迟时间为 1 毫秒（建议 0.5 毫秒或更短）的 VSYNC，因此返回的时间戳必须非常准确。
+LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 VSYNC 信号。而这个 VSYNC 接口关注点在于可供软件预测的时间戳。在发生 VSYNC 并返回实际 VSYNC 的时间戳之前，这个函数会处于阻塞状态。每次发生 VSYNC 时，都必须发送一条消息。客户端会以指定的间隔收到 VSYNC 时间戳，或者以 "1" 为间隔连续收到 VSYNC 时间戳。你必须实现最大延迟时间为 1 毫秒（建议 0.5 毫秒或更短）的 VSYNC，因此返回的时间戳必须非常准确。
 
-因为打开硬件VSYNC信号时，对手机的功耗会有影响。所以一个开发经验就是，只在必要的时候打开硬件VSYNC信号，采样并建立模型，预测硬件VSYNC信号发生的时间点，然后关闭硬件VSYNC信号，只使用软件VSYNC信号。这样对于降低手机功耗有好处。
+因为打开硬件 VSYNC 信号时，对手机的功耗会有影响。所以一个开发经验就是，只在必要的时候打开硬件 VSYNC 信号，采样并建立模型，预测硬件 VSYNC 信号发生的时间点，然后关闭硬件 VSYNC 信号，只使用软件 VSYNC 信号。这样对于降低手机功耗有好处。
 
-# HWC / VSYNC / Fence三者的相互关系
+# HWC / VSYNC / Fence 三者的相互关系
 
-要想设计出优秀的Android图形系统，这三者必须紧密配合，才能使得图形界面输出快速和平滑。这其中，涉及到许多概念、假设和约定。
+要想设计出优秀的 Android 图形系统，这三者必须紧密配合，才能使得图形界面输出快速和平滑。这其中，涉及到许多概念、假设和约定。
 
 ## 问题的由来
-在文档[microconference]里介绍了Android系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于Android系统它是重要的讨论。
+在文档[microconference]里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它是重要的讨论。
 
 同步是很重要的，因为它允许在图形和媒体管道里更好地利用并行性。通常你可以认为管道作为在一个系列上摆弄缓冲区的不同设备的集合。每个步骤都要彻底完成当前任务，在它输出缓冲区到下一步骤之前。然而，在许多情况下，在每个步骤中所需要的一些开销工作，不是严格需要有要被处理的数据。所以，在缓冲区仍然在被填充的过程中，你可以尝试并行做这些开销的步骤，例如创建缓冲区给显示器。然而，这需要有一些内部锁机制，可以让一个步骤发出信号到下一个步骤，它实际上已经完成任务的时候。步骤之间的这项协议是“同步契约”。 
 
 ## 显式同步 
 
-现在的Android的“同步契约”是显式同步方式。也就是，如果用户跨进程/线程使用对象，不能假设该对象是进程两端自动同步的。用户要显式地调用同步框架接口，自己确保对象在两端的同步。
+现在的 Android 的“同步契约”是显式同步方式。也就是，如果用户跨进程/线程使用对象，不能假设该对象是进程两端自动同步的。用户要显式地调用同步框架接口，自己确保对象在两端的同步。
 
 显式同步是必需的，它提供了一种以同步方式获取和释放 Gralloc 缓冲区的机制。显式同步允许图形缓冲区的生产方和消耗方在完成对缓冲区的处理时发出信号。这允许 Android 异步地将要读取或写入的缓冲区加入队列，并且确定另一个消耗方或生产方当前不需要它们。有关详细信息，请参阅[同步框架](https://source.android.com/devices/graphics/index.html#synchronization_framework)一文。 
 
@@ -279,9 +279,9 @@ LCD显示器一般的刷新率为60HZ，也就是大约16.67ms产生硬件VSYNC�
 
 ## 为什么需要显式的“同步契约”？ 
 
-Android早期的同步契约是隐式的，并且没有很好的定义。这会造成问题，因为驱动程序编写者往往误解或着误实现同步契约，导致难以调试的问题。此外，因为契约是隐式的，并且它的实现分散在很多驱动，有些是专有的，这会让它很难修改契约以提高性能。 
+Android早期的同步契约是隐式的，并且没有很好的定义。这造成了问题。因为驱动程序编写者往往误解或着误实现同步契约，导致难以调试的问题。此外，因为契约是隐式的，并且它的实现分散在很多驱动，有些是专有的，这会让它很难修改契约以提高性能。 
 
-为了解决这些问题，Android的显式同步机制被实现了。在Android >= 4.2版本以后, 使用的是一种被标准化的栅栏(Fence)机制, 这将在所有的驱动上有统一的工作方式。同步栅栏(Fence)是一个同步的框架，允许SurfaceFlinger建立一个时间线，并在时间线上设置同步点。其它线程和驱动程序可以阻塞在一个同步点上，并将等待直到时间线计数器已经跨越了这一点。可以有多个时间线，通过各种驱动程序管理；同步接口允许从不同的时间线合并同步点。这就是SufaceFlinger和BufferQueue流程如何管理跨多个驱动程序和进程的同步契约。
+为了解决这些问题，Android 的显式同步机制被实现了。在 Android >= 4.2 版本以后, 使用的是一种被标准化的栅栏(Fence)机制, 这将在所有的驱动上有统一的工作方式。同步栅栏(Fence)是一个同步的框架，允许 SurfaceFlinger 建立一个时间线，并在时间线上设置同步点。其它线程和驱动程序可以阻塞在一个同步点上，并将等待直到时间线计数器已经跨越了这一点。可以有多个时间线，通过各种驱动程序管理；同步接口允许从不同的时间线合并同步点。这就是 SufaceFlinger 和 BufferQueue 流程如何管理跨多个驱动程序和进程的同步契约。
 
 最终，显式的“同步契约”，意味着**伴随着的对象的所有权的移交**。
 
@@ -303,7 +303,7 @@ Android早期的同步契约是隐式的，并且没有很好的定义。这会�
 
 ### ANativeWindow 集成 
 
-ANativeWindow接口(interface)针对栅栏机制进行了升级，在方法 dequeueBuffer、queueBuffer 和 cancelBuffer 都具有栅栏参数。  
+ANativeWindow 接口(interface)针对栅栏机制进行了升级，在方法 dequeueBuffer、queueBuffer 和 cancelBuffer 都具有栅栏参数。  
 
 ### OpenGL ES 集成 
 
@@ -327,14 +327,14 @@ Hardware Composer 可处理三种类型的同步栅栏：
 
 * 退出栅栏(Retire fence)。整个图形框架就一个，每次调用 HWC::set 时由驱动程序填充。HWC::set 操作会覆盖所有的层，并且当所有层的 HWC::set 操作完成时会变成有信号状态并通知框架。当在屏幕上进行下一设置操作时，退出栅栏将变为有信号状态。 
 
-退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着发生HW VSYNC信号的时间点。用此时间戳可以校验SW VSYNC的偏差。
+退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着发生 HW VSYNC 信号的时间点。用此时间戳可以校验 SW VSYNC 的偏差。
 
-这就是Android文档里提到关于VSYNC信号的软件锁相回路 (PLL)算法：
-* 绘图操作和HWC合成都是由VSYNC信号驱动。
-* HW VSYNC信号太耗电，所以不常开而需要SW VSYNC。
-* SW VSYNC和实际硬件情况总是会有偏差，需要校准。
-* 退出栅栏(Retire fence)上的时间戳代表着发生HW VSYNC信号的时间点。用此时间戳可以校验SW VSYNC的偏差。
-* 即使没有来自HW VSYNC信号，用软件定时产生的模拟VSYNC信号，用Fence时间戳校准的方法也可以得到一个可用的SW VSYNC的模型。
+这就是 Android 文档里提到关于 VSYNC 信号的软件锁相回路 (PLL)算法：
+* 绘图操作和 HWC 合成都是由 VSYNC 信号驱动。
+* HW VSYNC 信号太耗电，所以不常开而需要 SW VSYNC。
+* SW VSYNC 和实际硬件情况总是会有偏差，需要校准。
+* 退出栅栏(Retire fence)上的时间戳代表着实际发生 HW VSYNC 信号的时间点。用此时间戳可以校验 SW VSYNC 的偏差。
+* 当 Fence 时间戳校准的方法发现 SW VSYNC 的模型的误差超出阈值，将启动重新同步流程。
 
 ## HWC2 中的更改 
 
@@ -353,9 +353,9 @@ HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大
 
 # 小结
 
-* 面向framework，用GraphicBuffer类实现ANativeWindowBuffer接口，用Surface类实现ANativeWindow接口。
-* 面向Graphic Server，用Composer实现合成器设备(hwc_composer_device_1_t)接口，用FrameBufferSurface类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
-* VSYNC信号是Graphic Server运转的心跳(heartbeat)，或者说是trigger。
+* 面向 framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。
+* 面向 Graphic Server，用 Composer实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
+* VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
 
 代码复用。 
 
