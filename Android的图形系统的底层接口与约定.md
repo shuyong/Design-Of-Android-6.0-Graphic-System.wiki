@@ -172,7 +172,7 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 # Buffer 基于生命周期的管理
 
-[Buffer 有限状态机](https://source.android.com/devices/graphics/images/bufferqueue.png)
+![Buffer 有限状态机](https://source.android.com/devices/graphics/images/bufferqueue.png)
 
 有限状态机。
 
