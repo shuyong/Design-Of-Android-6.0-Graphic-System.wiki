@@ -149,9 +149,9 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 ## 缓冲区所有权管理(Buffer Ownership Management)
 
-内存是一个共享资源。它可以在图形硬件模块和CPU之间共享，也可以在两个图形模块之间共享。如果CPU正在向图形缓冲区渲染，我们必须确保显示控制器在CPU开始读取缓冲存储器之前等待CPU完成写入。这是使用系统级同步完成的，我将在以后的博客条目中讨论。但是这种同步不足以确保显示控制器将访问存储器的一致视图。在上面的示例中，CPU写入的缓冲区的最终更新可能尚未从缓存刷新到系统内存。如果发生这种情况，显示器可能会显示图形缓冲区的错误视图。因此，我们需要某种低级的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。 
+内存是一个共享资源。它可以在图形硬件模块和 CPU 之间共享，也可以在两个图形模块之间共享。如果 CPU 正在向图形缓冲区渲染，我们必须确保显示控制器在 CPU 开始读取缓冲存储器之前等待 CPU 完成写入。这是使用系统级同步完成的。但是这种同步不足以确保显示控制器将访问存储器的一致视图。在上面的示例中，CPU 写入的缓冲区的最终更新可能尚未从缓存刷新到系统内存。如果发生这种情况，显示器可能会显示图形缓冲区的错误视图。因此，我们需要某种低级的原子同步机制来显式地管理内存缓冲区所有权的转移，从而验证内存“所有者”是否看到了内存的一致视图。 
 
-对缓冲存储器（不论对于硬件还是软件，不论读还是写）的访问由Buffer的用户显式管理（这可以同步或异步完成）。这是通过锁定和解锁缓冲存储器来完成的。可以有多个线程同时具有读锁，但只有一个线程可以持有写锁。 
+对缓冲存储器（不论对于硬件还是软件，不论读还是写）的访问由 Buffer 的用户显式管理（这可以同步或异步完成）。这是通过锁定和解锁缓冲存储器来完成的。可以有多个线程同时具有读锁，但只有一个线程可以持有写锁。 
 
 ### 缓存一致性(Cache Coherence)
 
@@ -161,7 +161,7 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 在 CPU 和图形硬件之间共享内存的另一个方面是确保在硬件使用内存页时，不会将内存页刷新到交换文件。目前在 Android 设备上的 Linux 没有使能交换文件的配置，但使能该配置确实是可行的。lock() 函数应该在内存中锁定内存页。 
 
-一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从CPU的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
+一个相关的问题是页面重新映射，当分配给一个物理页面的虚拟页面被动态地重新分配到另一个物理页面（页面迁移）时发生。内核可能选择这样做的一个原因是通过重新配置物理内存分配来防止碎片化。从 CPU 的角度来看，只要新的物理页面包含正确的内容，这就是好了。但从一个图形硬件模块的角度来看，这是它们脚下拖动地毯。所以，与硬件共享的页面应该设计为不可移动的。
 
 # Buffer 基于生命周期的管理
 
@@ -179,7 +179,7 @@ ANativeWindow / Surface
 
 # HWComposer 的接口与约定
 
-从前面的文档我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在Android里的专有对象就是表面(Surface)。SurfaceFlinger实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
+从前面的文章我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在 Android 里的专有对象就是表面(Surface)。SurfaceFlinger 实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
 
 在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个 SurfaceFlinger 中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU 或 2D 硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了 GPU 负载，潜在地提高了性能。
 
@@ -194,7 +194,7 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 
 其次，用最有效方法完成合成。最后，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
 
-另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC事件，另一个是支持即插即用 HDMI 的热插拔事件。 
+另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC 事件，另一个是支持即插即用 HDMI 的热插拔事件。 
 
 类图
 
@@ -216,7 +216,7 @@ OpenGL ES 定义了一个渲染图形的 API，但没有定义窗口系统。为
 
 EGLSurface 
 
-EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为“pbuffer”），或由操作系统分配的窗口。EGL 窗口 Surface 通过 eglCreateWindowSurface() 调用被创建。该调用将“窗口对象”作为参数，在 Android 上，该对象可以是 SurfaceView、SurfaceTexture、SurfaceHolder 或 Surface，所有这些对象下面都有一个 BufferQueue。当您进行此调用时，EGL 将创建一个新的 EGLSurface 对象，并将其连接到窗口对象的 BufferQueue 的生产方接口。此后，渲染到该 EGLSurface 会导致一个缓冲区离开队列、进行渲染，然后排队等待消耗方使用。（术语“窗口”表示预期用途，但请注意，输出内容不一定会显示在显示屏上。） 
+EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为"pbuffer"），或由操作系统分配的窗口。EGL 窗口 Surface 通过 eglCreateWindowSurface() 调用被创建。该调用将“窗口对象”作为参数，在 Android 上，该对象可以是 SurfaceView、SurfaceTexture、SurfaceHolder 或 Surface，所有这些对象下面都有一个 BufferQueue。当您进行此调用时，EGL 将创建一个新的 EGLSurface 对象，并将其连接到窗口对象的 BufferQueue 的生产方接口。此后，渲染到该 EGLSurface 会导致一个缓冲区离开队列、进行渲染，然后排队等待消耗方使用。（术语“窗口”表示预期用途，但请注意，输出内容不一定会显示在显示屏上。） 
 
 EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调用 eglSwapBuffers() 来提交当前帧。方法名称来自传统的前后缓冲区交换，但实际实现可能会有很大的不同。 
 
@@ -224,7 +224,7 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
 
 通过更改“当前” EGLSurface，指定线程可在多个 EGLSurface 之间进行切换。一个 EGLSurface 一次只能在一个线程上处于当前状态。 
 
-要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，您可以自由地在它们之间转换。
+要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，你可以自由地在它们之间转换。
 
 约定。有限状态机。用途。 
 
@@ -279,7 +279,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 ## 为什么需要显式的“同步契约”？ 
 
-Android早期的同步契约是隐式的，并且没有很好的定义。这造成了问题。因为驱动程序编写者往往误解或着误实现同步契约，导致难以调试的问题。此外，因为契约是隐式的，并且它的实现分散在很多驱动，有些是专有的，这会让它很难修改契约以提高性能。 
+Android 早期的同步契约是隐式的，并且没有很好的定义。这造成了问题。因为驱动程序编写者往往误解或着误实现同步契约，导致难以调试的问题。此外，因为契约是隐式的，并且它的实现分散在很多驱动，有些是专有的，这会让它很难修改契约以提高性能。 
 
 为了解决这些问题，Android 的显式同步机制被实现了。在 Android >= 4.2 版本以后, 使用的是一种被标准化的栅栏(Fence)机制, 这将在所有的驱动上有统一的工作方式。同步栅栏(Fence)是一个同步的框架，允许 SurfaceFlinger 建立一个时间线，并在时间线上设置同步点。其它线程和驱动程序可以阻塞在一个同步点上，并将等待直到时间线计数器已经跨越了这一点。可以有多个时间线，通过各种驱动程序管理；同步接口允许从不同的时间线合并同步点。这就是 SufaceFlinger 和 BufferQueue 流程如何管理跨多个驱动程序和进程的同步契约。
 
@@ -313,13 +313,13 @@ OpenGL ES 同步集成依赖于两个 EGL 扩展：
 
 * EGL_ANDROID_wait_sync。允许 GPU 端停止而不是在 CPU 中停止，使 GPU 等待 EGLSyncKHR。这与 EGL_KHR_wait_sync 扩展基本相同（有关详细信息，请参阅相关规范）。 
 
-这些扩展可以独立使用，并由 libgui 中的编译标记控制。要使用它们，请首先实现 EGL_ANDROID_native_fence_sync 扩展以及关联的内核支持。接下来，为驱动程序添加对栅栏的 ANATIONWindow 支持，然后在 libgui 中启用支持以使用 EGL_ANDROID_native_fence_sync 扩展。 
+这些扩展可以独立使用，并由 libgui 中的编译标记控制。要使用它们，请首先实现 EGL_ANDROID_native_fence_sync 扩展以及关联的内核支持。接下来，为驱动程序添加对栅栏的 ANativeWindow 支持，然后在 libgui 中启用支持以使用 EGL_ANDROID_native_fence_sync 扩展。 
 
 其次，在驱动程序中启用 EGL_ANDROID_wait_sync 扩展，并单独打开它。EGL_ANDROID_native_fence_sync 扩展包含完全不同的原生栅栏 EGLSync 对象类型，因此适用于现有 EGLSync 对象类型的扩展不一定适用于 EGL_ANDROID_native_fence 对象，以避免不必要的交互。 
 
 ### Hardware Composer 集成 
 
-Hardware Composer 可处理三种类型的同步栅栏： 
+Hardware Composer 可处理三种类型的同步栅栏(Fence)： 
 
 * 获取栅栏(Acquire fence)。每层(Layer)一个，在调用 HWC::set 之前设置。当 Hardware Composer 可以读取缓冲区时，该栅栏会变为有信号状态。 
 
@@ -327,7 +327,7 @@ Hardware Composer 可处理三种类型的同步栅栏：
 
 * 退出栅栏(Retire fence)。整个图形框架就一个，每次调用 HWC::set 时由驱动程序填充。HWC::set 操作会覆盖所有的层，并且当所有层的 HWC::set 操作完成时会变成有信号状态并通知框架。当在屏幕上进行下一设置操作时，退出栅栏将变为有信号状态。 
 
-退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着发生 HW VSYNC 信号的时间点。用此时间戳可以校验 SW VSYNC 的偏差。
+退出栅栏(Retire fence)可用于确定每个帧在屏幕上的显示时长。这有助于识别延迟的位置和来源，例如卡顿的动画。另外，退出栅栏(Retire fence)上的时间戳代表着实际发生 HW VSYNC 信号的时间点。用此时间戳可以校验 SW VSYNC 的偏差。
 
 这就是 Android 文档里提到关于 VSYNC 信号的软件锁相回路 (PLL)算法：
 * 绘图操作和 HWC 合成都是由 VSYNC 信号驱动。
@@ -353,7 +353,7 @@ HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大
 
 # 小结
 
-* 面向 framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。
+* 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。
 * 面向 Graphic Server，用 Composer实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
 
