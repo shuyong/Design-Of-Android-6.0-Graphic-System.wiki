@@ -188,7 +188,9 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 在 Android 文档里，谈到过 Buffer 有限状态机：
 ![Buffer 有限状态机](https://source.android.com/devices/graphics/images/bufferqueue.png)
 
-但是，这张图是以 BufferQueue 的角度看待 Buffer 的状态，既不全面，也不本质。
+![](https://img-blog.csdn.net/20140930173508266?watermark/2/text/aHR0cDovL2Jsb2cuY3Nkbi5uZXQvamluemh1b2p1bg==/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70/gravity/SouthEast)
+
+但是，这些都是以 BufferQueue 的角度看待 Buffer 的状态，既不全面，也不本质。
 
 实际上，对于 Buffer 的用户，CPU 或 GPU，只需要 lock() / unlock() 方法就足够了。因此，Buffer 最简单的有限状态机如下：
 ![Buffer - native](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20native.svg)
