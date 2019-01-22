@@ -74,7 +74,7 @@ Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明�
 
 ANativeWindowBuffer 与 ANativeWindow 都是用 C 语言定义的接口(interface)：
 
-[!ANativeWindowBuffer 与 ANativeWindow 的类图](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20and%20Buffer%20Class%20Diagram.svg)
+![ANativeWindowBuffer 与 ANativeWindow 的类图](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20and%20Buffer%20Class%20Diagram.svg)
 
 在这其中，结构成员"handle : buffer_handle_t"就是对底层 Buffer 的访问指针。对这种底层 gralloc buffer 设计上的要求，见下面的章节讨论。
 
@@ -114,11 +114,11 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 影响图形缓冲区物理尺寸的第二个重要因素是它的步幅(stride)。有些地方也称为 pitch。为了理解步幅，可见下图。 
  
-[!buffer stride 1](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/window-01.svg)
+![buffer stride 1](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/window-01.svg)
 
 我们可以把内存缓冲区看作像素行和列的矩阵排列。列组成行。步幅被定义为所需要的从一条缓冲线(扫描线)的开始计数到下一条缓冲线的像素的数量(或字节，取决于描述的单位)。如上图所示，步幅必须至少等于缓冲区的宽度，但是也可以无碍地大于宽度。步幅和宽度（步幅宽度）之间的差别只是浪费了内存，而由此带来的好处是，用于存储图像或图形的内存可能不是连续的。那么，步幅是从哪里来的呢？由于硬件实现的复杂性、存储器带宽优化和其他限制，访问图形存储器的硬件可能要求缓冲区是若干字节的倍数。例如，如果对于特定的硬件模块，线路地址需要对齐到64字节，那么存储器宽度需要是64字节的倍数。如果此约束导致得到比请求时更长的扫描线，则缓冲步幅与宽度不同。步幅的另一个动机是缓冲区重用：想象一下，你想在另一个图像中引用裁剪图像。在这种情况下，裁剪（内部）图像具有不同于宽度的步幅。见下图。 
  
-[!buffer stride 2](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/window-02.svg)
+![buffer stride 2](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/window-02.svg)
 
 已分配的缓冲存储器当然可以通过用户空间的代码，其实就是 CPU，写入或读取，但是首先它由不同的硬件模块写入或读取，例如 GPU (图形处理单元)、照相机、合成引擎、DMA引擎、显示控制器等。在一个经典的片上系统(SoC)中，这些硬件模块来自不同的厂商，对缓冲存储器有不同的约束，如果它们要共享缓冲区，则需要协调这些约束。例如，被 GPU 写入的缓冲器，对显示控制器应该是可读取的。缓冲区上的不同约束不一定是异构组件供应商的结果，也可能是因为优化点不同。在任何情况下，Buffer 都需要确保图像格式和内存布局对图像生产者和消费者都是一致的。这就是 usage 参数发挥作用的地方。 
 
