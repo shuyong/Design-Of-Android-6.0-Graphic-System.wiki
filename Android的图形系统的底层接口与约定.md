@@ -68,7 +68,7 @@ Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明�
 
 # Buffer 的底层设计 
 
-本章所说的 Buffer，与 gralloc buffer 是同一概念，是 Android 里的术语。
+本章所说的 Buffer，与 gralloc buffer 是同一概念，是 Android 里常用的术语。
 
 ## ANativeWindowBuffer 与 ANativeWindow 的类图
 
@@ -78,14 +78,27 @@ ANativeWindowBuffer 与 ANativeWindow 都是用 C 语言定义的接口(interfac
 
 在这其中，结构成员"handle : buffer_handle_t"就是对底层 Buffer 的访问指针。对这种底层 gralloc buffer 设计上的要求，见下面的章节讨论。
 
+ANativeWindow 接口周期性使用的有2个方法：
+* dequeueBuffer() 缓冲区出队。
+* queueBuffer() 缓冲区入队。
+
+这其实就是暗示着 ANativeWindow 接口背后是一个 BufferQueue。
+
 因为在 Android 文档里对这两者没有太多的说明，对这两者的接口约定需要一点想象力。
 
 ## 管理 Buffer 的基本功能
 
 做为 Buffer 的管理模块，gralloc 模块有6个基本功能： 
 * 申请 alloc() / 释放 free() 缓冲区。 
-* 锁定 lock() / 解锁 unlock() 缓冲区。锁定 lock() 缓冲区，意味着该缓冲区内存对于当前调用者可用。当前调用者将立即在内存中绘制内容。解锁 unlock() 缓冲区，意味着当前调用者结束绘制，该缓冲区可以交给其它设备使用。 
-* 注册 registerBuffer() / 解除注册 unregisterBuffer() 缓冲区。用于跨进程的操作。当本进程得到一个别的进程已申请好的 Buffer 时，需要向底层系统注册 registerBuffer()，以便底层系统进行相应的操作，例如映射内存，使得本进程能操作相应的 Buffer。反之，当本进程不再需要该 Buffer 时，需要进行解除注册 unregisterBuffer() 操作，以便底层系统进行相应的操作，例如解除映射，对象自减计数等等，使得跨进程的 Buffer 对象状态一致，可以进行自我生命周期管理。 
+* 锁定 lock() / 解锁 unlock() 缓冲区。
+  - 锁定 lock() 缓冲区，意味着该缓冲区内存对于当前调用者可用。当前调用者将立即在内存中绘制内容。
+  - 解锁 unlock() 缓冲区，意味着当前调用者结束绘制，该缓冲区可以交给其它设备使用。 
+* 注册 registerBuffer() / 解除注册 unregisterBuffer() 缓冲区。用于跨进程的操作。
+  - 当本进程得到一个别的进程已申请好的 Buffer 时，需要向底层系统注册 registerBuffer()，以便底层系统进行相应的操作，例如映射内存，使得本进程能操作相应的 Buffer。
+  - 反之，当本进程不再需要该 Buffer 时，需要进行解除注册 unregisterBuffer() 操作，以便底层系统进行相应的操作，例如解除映射，对象自减计数等等，使得跨进程的 Buffer 对象状态一致，可以进行自我生命周期管理。 
+
+下面是 gralloc 模块的类图：
+![gralloc 模块的类图](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Gralloc%20Class%20Diagram.svg)
 
 ## 共享机制
 
@@ -172,9 +185,38 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 # Buffer 基于生命周期的管理
 
+在 Android 文档里，谈到过 Buffer 有限状态机：
 ![Buffer 有限状态机](https://source.android.com/devices/graphics/images/bufferqueue.png)
 
-有限状态机。
+但是，这张图是以 BufferQueue 的角度看待 Buffer 的状态，既不全面，也不本质。
+
+实际上，对于 Buffer 的用户，CPU 或 GPU，只需要 lock() / unlock() 方法就足够了。因此，Buffer 最简单的有限状态机如下：
+
+![Buffer - native](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20native.svg)
+
+这种情况多用于在程序内部申请实现了 ANativeWindowBuffer 接口的 Buffer 类，并将其生成为 EGLImage，然后绑定到 GL Texture，最后，使用 GL 的函数绘图，结果就保存在 Buffer 上面了。在这个过程中，会有两重的 lock() / unlock() 操作。
+
+如果使用实现了 ANativeWindow 接口的 Window 类，则暗示了背后有一个 BufferQueue，而该类则做为 BufferQueue 的生产端。所以 ANativeWindow 接口的最重要的方法就是 dequeueBuffer() / queueBuffer()。在这种情况下 Buffer 的有限状态机如下：
+
+![Buffer - Producer](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20Producer.svg)
+
+需要注意的是，当该 Buffer 在 BufferQueue 里重新入队以后，Buffer 为 Queued 状态，BufferQueue 会通知消费端来取件。
+
+因此相对应的，在 BufferQueue 的消费端，Buffer 的有限状态机如下：
+
+![Buffer - Consumer](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20Consumer.svg)
+
+在这个跨进程的流程里，实现了 zero-copy 功能，不论是 BufferQueue 还是消费者(SurfaceFlinger)，都只有最小信息量通过 OS 传输。
+
+将这两个 Buffer 的有限状态机放一起观察，将会发现两者的异同：
+
+![Buffer - Producer-Consumer](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20Producer-Consumer.svg)
+
+回头看直接使用 ANativeWindowBuffer 和通过 ANativeWindow 使用 ANativeWindowBuffer 的不同。最大的不同在于直接使用 ANativeWindowBuffer，绘制在 Buffer 的内容是没有自动出口的，不会自动渲染到屏幕上的。要想该 Buffer 里的内容能输出出来，则需要多做一些工作。
+
+对于 GPU，则是把 GL Texture 里的内容贴到 EGL Surface上。而这 EGL Surface，其实就是一个 ANativeWindow 被绑定到 EGL 里生成的对象，从 GL Texture 贴来的内容，就被渲染到 BufferQueue 管理的 Buffer 上面。接着用户通过调用 eglSwapBuffers() 函数，底层就会调用 ANativeWindow::queueBuffer()，于是绘制内容就被发送出去了。底层接着再调用 ANativeWindow::dequeueBuffer()，于是上层用户又有新的 Buffer 可以贴图了。
+
+对于 CPU，要想取出 GL Texture 里的内容，则要麻烦一些，因为在 GL Texture 里的 Buffer 是双重锁定，所以需要 删除 GL Texture 和删除 EGLImage 这两次解锁。然后 CPU 层面就可以使用 lock() 方法获取 Buffer 的指针，然后就可以读/写 Buffer 上的内容了。操作完成以后，记得用 unlock() 方法解锁。
 
 Queue的假设。
 
