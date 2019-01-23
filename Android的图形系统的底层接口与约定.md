@@ -185,6 +185,8 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 # Buffer 基于生命周期的管理
 
+## Buffer 有限状态机
+
 在 Android 文档里，谈到过 Buffer 有限状态机：
 ![Buffer 有限状态机](https://source.android.com/devices/graphics/images/bufferqueue.png)
 
@@ -216,46 +218,18 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 对于 CPU，要想取出 GL Texture 里的内容，则要麻烦一些，因为在 GL Texture 里的 Buffer 是双重锁定，所以需要 删除 GL Texture 和删除 EGLImage 这两次解锁。然后 CPU 层面就可以使用 lock() 方法获取 Buffer 的指针，然后就可以读/写 Buffer 上的内容了。操作完成以后，记得用 unlock() 方法解锁。
 
+## 从实现看假设
+
 Queue的假设。
 
 ANativeWindowBuffer / GraphicBuffer 
 
 ANativeWindow / Surface 
 
-对应关系。 
+同步栅栏(Fence)的使用。
 
 与EGL/OpenGLES的关系。
-
-# HWComposer 的接口与约定
-
-从前面的文章我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在 Android 里的专有对象就是表面(Surface)。SurfaceFlinger 实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
-
-在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个 SurfaceFlinger 中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU 或 2D 硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了 GPU 负载，潜在地提高了性能。
-
-因此可以认为，Android 硬件合成器(Hardware Composer / HWC)是一个抽象的 2D 合成器的软件库。它可以将 GPU 负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻 GPU 的负荷。基于 HWC HAL，芯片厂商可以实现他们专有的 2D 合成器的软件库，其中集成了芯片平台的 2D 硬件合成器。
-
-如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 图形渲染的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。因此，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
-
-Hardware Composer 对象则进行另一半的工作。首先是确定使用可用硬件合成缓冲区的最有效方法：
-* Overlay planes
-* GPU composition
-* Blit/2D engine
-
-其次，用最有效方法完成合成。最后，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
-
-另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC 事件，另一个是支持即插即用 HDMI 的热插拔事件。 
-
-类图
-
-在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
-
-# Framebuffer Device 的接口与约定
-
-Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接口已经替代 Framebuffer Device 接口。在 Android 代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于 Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在 HWComposer 1.1 / 2.0 上面。
-
-类图
-
-# EGL / OpenGLES Android extension 
+## EGL / OpenGLES Android extension 
 
 OpenGL ES (GLES) 定义了用于与 EGL 结合使用的图形渲染 API。EGI 是一个规定如何通过操作系统创建和访问窗口的库（要绘制纹理多边形，请使用 GLES 调用；要将渲染放到屏幕上，请使用 EGL 调用）。 
 
@@ -287,6 +261,36 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
 另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。 
 
 相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
+
+
+# HWComposer 的接口与约定
+
+从前面的文章我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在 Android 里的专有对象就是表面(Surface)。SurfaceFlinger 实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
+
+在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个 SurfaceFlinger 中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU 或 2D 硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了 GPU 负载，潜在地提高了性能。
+
+因此可以认为，Android 硬件合成器(Hardware Composer / HWC)是一个抽象的 2D 合成器的软件库。它可以将 GPU 负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻 GPU 的负荷。基于 HWC HAL，芯片厂商可以实现他们专有的 2D 合成器的软件库，其中集成了芯片平台的 2D 硬件合成器。
+
+如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 图形渲染的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。因此，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
+
+Hardware Composer 对象则进行另一半的工作。首先是确定使用可用硬件合成缓冲区的最有效方法：
+* Overlay planes
+* GPU composition
+* Blit/2D engine
+
+其次，用最有效方法完成合成。最后，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
+
+另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC 事件，另一个是支持即插即用 HDMI 的热插拔事件。 
+
+类图
+
+在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
+
+# Framebuffer Device 的接口与约定
+
+Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接口已经替代 Framebuffer Device 接口。在 Android 代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于 Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在 HWComposer 1.1 / 2.0 上面。
+
+类图
 
 # VSYNC 信号的接口与约定
 
@@ -402,9 +406,10 @@ HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大
 
 # 小结
 
-* 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。
-* 面向 Graphic Server，用 Composer实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
+* 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主意的使用者。
+* 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
+* 依靠底层提供的原子级的 Fence 接口，Android 图形系统采用并实现了显式同步机制。
 
 代码复用。 
 
