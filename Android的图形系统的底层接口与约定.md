@@ -404,17 +404,24 @@ HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大
 
 在 HWC 2.0 中，释放栅栏(Release fence)和退出栅栏(Retire fence)是非推测性的。在帧 N 中检索到的释放栅栏或退出栅栏，将在相关缓冲区的内容替换帧 N - 1 中缓冲区的内容后立即变为有信号量状态，或者换句话说，该栅栏的含义是“你为帧 N 提供的缓冲区内容现在已经替代以前的内容”。这是非推测性的，因为在硬件呈现此帧的内容之后，该栅栏应该在 presentDisplay 被调用后立即变为有信号量状态。 
 
+# 代码复用
+
+画家/画布/画架/出版社的比喻。 
+
+http://www.merproject.org/
+
+https://sailfishos.org/
+
+http://www.tizen.org/
+
+FireFox OS
+
 # 小结
 
 * 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主意的使用者。
 * 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
 * 依靠底层提供的原子级的 Fence 接口，Android 图形系统采用并实现了显式同步机制。
-
-代码复用。 
-
-画家/画布/桌面/出版社的比喻。 
-
 
 
 # 参考文件
