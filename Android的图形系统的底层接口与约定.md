@@ -341,13 +341,26 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 
 最终，GLES 模块会调用 ANativeWindowBuffer 对象里的 lock() / unlock() 方法去使用该 Buffer。
 
-### 限制与问题
+### 接口(interface)实现的问题
+
+因为 Android 图形系统采用硬件加速，所以 EGL / GLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主要的使用者。
+
+因为 EGL / GLES 的函数都是 C 语言接口，参数也是 C 语言的结构体指针，所以可以基本假定这两个模块都是用 C 语言实现。所以如果用 C++ 语言实现 ANativeWindowBuffer 接口和 ANativeWindow 接口，就要考虑跨越 C/C++ 语言环境的问题。
+
+在 Surface 类就设计了三个层次：
+* ANativeWindow 接口是一个 C 语言结构体，里面的成员是函数指针。也就是用 C 语言定义了一个接口(interface)。Surface 类中包含了这个结构体，也就是 Surface 类是 ANativeWindow 接口的一个实现。
+* Surface 类针对是 ANativeWindow 接口里的方法，定义了一批静态方法。类里的静态方法，参数个数和 C 语言定义的一样，C++编译器不会在参数表前添加本身的类指针"this"。Surface 类在初始化时，将这批静态方法的函数地址赋给 ANativeWindow 接口里的函数指针。也就是 Surface 类实现了 ANativeWindow 接口，在 C 语言环境里调用也不会出现问题。在这批静态方法里，就是将传入的结构指针传换成为类指针，接着调用 Surface 类里该功能的具体实现。
+* Surface 类针对是 ANativeWindow 接口里的方法，定义了一批普通的类方法。在这些方法里，对 ANativeWindow 接口的功能做了具体的实现。上面这批静态方法就是转换和调用到这批普通的类方法里。
+
+经过这样三个层次的设计，ANativeWindow 接口就可以跨越 C/C++ 语言环境被调用到了。
+
+### 限制问题
 
 在绘图或合成时，当我们有内容要向一个 gralloc buffer 绘制，我们必须用它创建一个 EGLImage，并创建一个 GL 纹理对象包装这个 EGLImage。 
 
 我们没有的好方法从一个 GL 纹理中取消附着 gralloc buffer。一种方法是用另外一个新的 gralloc buffer 去附着这个 EGLImage，从而释放出旧的 gralloc buffer。 
 
-另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。 但这会有性能问题。
+另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。但这会有性能问题。
 
 这是 GLES 函数接口的限制。如果我们想要在程序里使用多个 OpenGL 纹理，而每个纹理附着的 Buffer 想使用 Producer-Consumer 模式进行多进程/线程并发处理时，这会是一个问题。相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
 
@@ -509,7 +522,7 @@ FireFox OS
 
 # 小结
 
-* 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主意的使用者。
+* 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主要的使用者。
 * 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 图形渲染的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
 * 依靠底层提供的原子级的 Fence 接口，Android 图形系统采用并实现了显式同步机制。
