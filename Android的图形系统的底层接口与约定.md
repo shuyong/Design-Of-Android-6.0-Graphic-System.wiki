@@ -324,7 +324,7 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 
 另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC 事件，另一个是支持即插即用 HDMI 的热插拔事件。 
 
-类图
+![Hardware Composer Device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/hwc%20composer%20device%20Class%20Diagram.svg)
 
 在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
 
@@ -332,11 +332,11 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 
 Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接口已经替代 Framebuffer Device 接口。在 Android 代码里，虽然为兼容性还保留着相关代码，但在运行时基本都不会用到。因此，对于 Framebuffer Device，只需要知道有这么一个东西就好。关注点应该在 HWComposer 1.1 / 2.0 上面。
 
-类图
+![Framebuffer Device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Framebuffer%20Device%20Class%20Diagram.svg)
 
 # VSYNC 信号的接口与约定
 
-对于 VSYNC 信号，在文档[2]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+对于 VSYNC 信号，在文档[9]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 实现 VSYNC 的目标很简单：VSYNC 可将某些事件同步到显示设备的刷新周期。应用总是在 VSYNC 边界上开始绘制，而 SurfaceFlinger 总是在 VSYNC 边界上进行合成。这样可以消除卡顿，并提升图形的视觉表现。 
 
@@ -351,7 +351,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 # 同步栅栏(Fence)
 
-在 Android 图形系统里，是一个多进程多线程并发的模型。Buffer / HWC / VSYNC 这三者的数据流动十分复杂。为了使得图形界面输出正确，而且快速和平滑，系统需要同步机制。这其中，涉及到许多概念、假设和约定。
+在 Android 图形系统里，是一个多进程多线程并发的模型。在 VSYNC 的驱动下，Buffer 与 HWC 的状态和数据流动十分复杂。为了使得图形界面输出正确，而且快速和平滑，系统需要同步机制。这其中，涉及到许多概念、假设和约定。
 
 ## 问题的由来
 
@@ -469,7 +469,6 @@ FireFox OS
 
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
-1. [VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)
 1. [The Android Graphics microconference](https://lwn.net/Articles/569704/)
 1. [Hardware Composer 2.0](https://blog.linuxplumbersconf.org/2016/ocw//system/presentations/4185/original/LPC%20HWC%202.0%20&%20drm_hwcomposer%20.pdf)
 1. [Android Hwcomposer on KMS](https://www.slideshare.net/linaroorg/kms-hwcomposer)
@@ -477,5 +476,6 @@ FireFox OS
 1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync) 
 1. [Synchronization framework](https://source.android.com/devices/graphics/index.html#synchronization_framework)
 1. [Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)
+1. [VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)
  
 
