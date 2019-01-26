@@ -249,7 +249,7 @@ IGraphicBufferConsumer 是 Producer-Consumer 设计模式中消费者一端的�
 
 ## 同步栅栏(Fence)的使用
 
-在后面的[同步栅栏(Fence)]()章节里详细介绍了 Fence 的概念和由来。BufferQueue，既是使用 Buffer 的通道，也是使用同步栅栏(Fence)的通道。在 BufferQueue 两端周期性使用的4个方法：
+在后面的[同步栅栏(Fence)](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E5%BA%95%E5%B1%82%E6%8E%A5%E5%8F%A3%E4%B8%8E%E7%BA%A6%E5%AE%9A#%E5%90%8C%E6%AD%A5%E6%A0%85%E6%A0%8Ffence)章节里详细介绍了 Fence 的概念和由来。BufferQueue，既是使用 Buffer 的通道，也是使用同步栅栏(Fence)的通道。在 BufferQueue 两端周期性使用的4个方法：
 * dequeueBuffer() 缓冲区出队。
 * queueBuffer() 缓冲区入队。
 * acquireBuffer() 帧出队。
