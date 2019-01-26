@@ -254,14 +254,13 @@ IGraphicBufferConsumer 是 Producer-Consumer 设计模式中消费者一端的�
 * queueBuffer() 缓冲区入队。
 * acquireBuffer() 帧出队。
 * releaseBuffer() 帧入队。
-都带有同步栅栏(Fence)参数。
 
-根据参数的进出方向不同，对应到[Hardware Composer 集成](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E5%BA%95%E5%B1%82%E6%8E%A5%E5%8F%A3%E4%B8%8E%E7%BA%A6%E5%AE%9A#hardware-composer-%E9%9B%86%E6%88%90)一节里介绍的 HWC 使用的3个同步栅栏(Fence)中的2个：获取栅栏(Acquire fence) 和 释放栅栏(Release fence)。
+4个都带有同步栅栏(Fence)参数。根据参数的进出方向不同，对应到[Hardware Composer 集成](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E5%BA%95%E5%B1%82%E6%8E%A5%E5%8F%A3%E4%B8%8E%E7%BA%A6%E5%AE%9A#hardware-composer-%E9%9B%86%E6%88%90)一节里介绍的 HWC 使用的3个同步栅栏(Fence)中的2个：获取栅栏(Acquire fence)和释放栅栏(Release fence)。
 
 根据参数的进出方向：
 * dequeueBuffer() 缓冲区出队。空闲缓冲区带着的是消费者 HWC 传递过来的释放栅栏(Release fence)。生产者需要等待 Release fence 发信号，才代表着消费者获取内容完毕，该缓冲区可以交给生产者使用。
 * queueBuffer() 缓冲区入队。生产者生成获取栅栏(Acquire fence)，代表着虽然缓冲区里的内容还在由 GPU 渲染，但生产端的 CPU 已经无事可做，所以提前提交给消费端 CPU 了。
-* acquireBuffer() 帧出队。有内容的帧带着的是生产者传递过来的获取栅栏(Acquire fence)。消费者 HWC 需要等待Acquire fence 发信号，才代表着生产者生成内容完毕，该帧可以交给消费者使用。
+* acquireBuffer() 帧出队。有内容的帧带着的是生产者传递过来的获取栅栏(Acquire fence)。消费者 HWC 需要等待 Acquire fence 发信号，才代表着生产者生成内容完毕，该帧可以交给消费者使用。
 * releaseBuffer() 帧入队。消费者 HWC 生成释放栅栏(Release fence)，代表着虽然缓冲区里的内容还在等待读取，但消费端的 CPU 已经无事可做，所以提前交还给生产端 CPU 了。
 
 与EGL/OpenGLES的关系。
