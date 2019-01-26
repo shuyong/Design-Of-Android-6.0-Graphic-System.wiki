@@ -351,7 +351,7 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 
 这是 GLES 函数接口的限制。如果我们想要在程序里使用多个 OpenGL 纹理，而每个纹理附着的 Buffer 想使用 Producer-Consumer 模式进行多进程/线程并发处理时，这会是一个问题。相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
 
-这对于按照 Producer-Consumer 模式实现新的 Buffer Queue 有影响。FireFox OS 在复用 Android HAL 代码时，在这里就碰到了问题。因为 FireFox Engine 是并发使用多个 OpenGL 纹理。使用时，只能用一个新的 gralloc buffer 顶出旧的 gralloc buffer，而旧的 gralloc buffer 不能主动释放。这样，生产者可能有一段时间会因为没有 Buffer 可用而陷入等待。
+这在实现新的 Buffer Queue 时会有影响。FireFox OS 在复用 Android HAL 代码时，在这里就碰到了问题。因为 FireFox Engine 是并发使用多个 OpenGL 纹理。使用时，只能用一个新的 gralloc buffer 顶出旧的 gralloc buffer，而旧的 gralloc buffer 不能主动释放。这样，生产者有一段时间可能会因为没有 Buffer 可用而陷入等待。
 
 # HWComposer 的接口与约定
 
