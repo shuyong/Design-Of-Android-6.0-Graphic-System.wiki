@@ -352,7 +352,7 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 * Surface 类针对是 ANativeWindow 接口里的方法，定义了一批静态方法。类里的静态方法，参数个数和 C 语言定义的一样，C++编译器不会在参数表前添加本身的类指针"this"。Surface 类在初始化时，将这批静态方法的函数地址赋给 ANativeWindow 接口里的函数指针。也就是 Surface 类实现了 ANativeWindow 接口，在 C 语言环境里调用也不会出现问题。在这批静态方法里，就是将传入的结构指针传换成为类指针，接着调用 Surface 类里该功能的具体实现。
 * Surface 类针对是 ANativeWindow 接口里的方法，定义了一批普通的类方法。在这些方法里，对 ANativeWindow 接口的功能做了具体的实现。上面这批静态方法就是转换和调用到这批普通的类方法里。
 
-经过这样三个层次的设计，ANativeWindow 接口就可以跨越 C/C++ 语言环境被调用到了。
+经过这样三个层次的设计，ANativeWindow 接口就可以跨越 C/C++ 语言环境被调用到了。GraphicBuffer 类也是用相似的方法实现 ANativeWindowBuffer 接口。
 
 ### 限制问题
 
