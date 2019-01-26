@@ -268,17 +268,17 @@ IGraphicBufferConsumer 是 Producer-Consumer 设计模式中消费者一端的�
 
 ## 与 EGL / OpenGLES 的关系
 
-### EGL / OpenGLES 的 Android 扩展
+### EGL / OpenGLES 的 Android 接口
 
 OpenGL ES (GLES) 定义了用于与 EGL 结合使用的图形渲染 API。EGI 是一个规定如何通过操作系统创建和访问窗口的库（要绘制纹理多边形，请使用 GLES 调用；要将渲染放到屏幕上，请使用 EGL 调用）。 
 
 OpenGL ES 定义了一个渲染图形的 API，但没有定义窗口系统。为了让 GLES 能够适合各种平台，GLES 将与知道如何通过操作系统创建和访问窗口的库结合使用。用于 Android 的库称为 EGL。如果要绘制纹理多边形，应使用 GLES 调用；如果要在屏幕上进行渲染，应使用 EGL 调用。 
 
-在使用 GLES 进行任何操作之前，需要创建一个 GL 上下文。在 EGL 中，这意味着要创建一个 EGLContext 和一个 EGLSurface。GLES 操作适用于当前上下文，该上下文通过线程局部存储访问，而不是作为参数进行传递。这意味着您必须注意渲染代码在哪个线程上执行，以及该线程上的当前上下文。 
+在使用 GLES 进行任何操作之前，需要创建一个 GL 上下文。在 EGL 中，这意味着要创建一个 EGLContext 和一个 EGLSurface。GLES 操作适用于当前上下文，该上下文通过线程局部存储访问，而不是作为参数进行传递。这意味着必须注意渲染代码在哪个线程上执行，以及该线程上的当前上下文。 
 
-EGLSurface 
+### EGLSurface 
 
-EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为"pbuffer"），或由操作系统分配的窗口。EGL 窗口 Surface 通过 eglCreateWindowSurface() 调用被创建。该调用将“窗口对象”作为参数，在 Android 上，该对象可以是 SurfaceView、SurfaceTexture、SurfaceHolder 或 Surface，所有这些对象下面都有一个 BufferQueue。当您进行此调用时，EGL 将创建一个新的 EGLSurface 对象，并将其连接到窗口对象的 BufferQueue 的生产方接口。此后，渲染到该 EGLSurface 会导致一个缓冲区离开队列、进行渲染，然后排队等待消耗方使用。（术语“窗口”表示预期用途，但请注意，输出内容不一定会显示在显示屏上。） 
+EGLSurface 可以是由 EGL 分配的离屏缓冲区（称为"pbuffer"），或由操作系统分配的窗口。EGL 窗口 Surface 通过 eglCreateWindowSurface() 调用被创建。该调用将“窗口对象”作为参数，在 Android 上，该对象可以是 SurfaceView、SurfaceTexture、SurfaceHolder 或 Surface，所有这些对象下面都有一个 BufferQueue。当进行此调用时，EGL 将创建一个新的 EGLSurface 对象，并将其连接到窗口对象的 BufferQueue 的生产方接口。此后，渲染到该 EGLSurface 会导致一个缓冲区离开队列、进行渲染，然后排队等待消耗方使用。（术语“窗口”表示预期用途，但请注意，输出内容不一定会显示在显示屏上。） 
 
 EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调用 eglSwapBuffers() 来提交当前帧。方法名称来自传统的前后缓冲区交换，但实际实现可能会有很大的不同。 
 
@@ -288,11 +288,54 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
 
 要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，你可以自由地在它们之间转换。
 
-代码示例
+下面是代码示例：
+```C++
+    Surface* mSurface;
+    SurfaceComposerClient* mComposerClient;
+    SurfaceControl* mSurfaceControl;
 
-约定。有限状态机。用途。 
+    mComposerClient = new SurfaceComposerClient;
 
-有限状态机图。本地的。C/S模式的。FBO用途的。 
+    mSurfaceControl = mComposerClient->createSurface(
+                String8("Test Surface"), width, height, PIXEL_FORMAT_RGBA_8888, 0);
+
+    mSurface = mSurfaceControl->getSurface();
+
+    ANativeWindow* anw = static_cast<ANativeWindow*>(mSurface);
+
+    EGLSurface mEglSurface;
+    mEglSurface = eglCreateWindowSurface(mEglDisplay, mEglConfig, (EGLNativeWindowType)anw, NULL);
+```
+
+### EGLImage
+
+EGLImage 是一块可以由 GPU 直接渲染的缓冲区，可以绑定到一个 Texture / FBO ID 上，然后由 GLES 将绘图结果渲染到下面的一个 ANativeWindowBuffer 中。
+
+下面是代码示例：
+```C++
+// .......
+GraphicBuffer* buffer = new GraphicBuffer(width, height, 
+                                          PIXEL_FORMAT_RGBA_8888,
+                                          GraphicBuffer::USAGE_SW_WRITE_OFTEN |
+                                          GraphicBuffer::USAGE_HW_TEXTURE);
+
+unsigned char* bits = NULL;
+buffer->lock(GraphicBuffer::USAGE_SW_WRITE_OFTEN, (void**)&bits);
+// Write bitmap data into 'bits' here
+buffer->unlock();
+
+// Create the EGLImageKHR from the native buffer
+EGLint eglImgAttrs[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE, EGL_NONE };
+EGLImageKHR img = eglCreateImageKHR(eglGetDisplay(EGL_DEFAULT_DISPLAY), EGL_NO_CONTEXT,
+                                    EGL_NATIVE_BUFFER_ANDROID,
+                                    (EGLClientBuffer)buffer->getNativeBuffer(),
+                                    eglImgAttrs);
+
+// Create GL texture, bind to GL_TEXTURE_2D, etc.
+
+// Attach the EGLImage to whatever texture is bound to GL_TEXTURE_2D
+glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
+```
 
 ### 限制与问题
 在绘图或合成时，当我们有内容要向一个 gralloc buffer 绘制，我们必须用它创建一个 EGLImage，并创建一个 GL 纹理对象包装这个 EGLImage。 
