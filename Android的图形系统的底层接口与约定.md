@@ -220,13 +220,49 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 ## 从实现看假设
 
-Queue的假设。
+因为 Android 文档里没有谈到 ANativeWindowBuffer / ANativeWindow 的约定，所以我们只能从 Android Framework 现有的实现入手，反推其中的假设。
 
-ANativeWindowBuffer / GraphicBuffer 
+在 Android Framework 里，是用 GraphicBuffer 类实现了 ANativeWindowBuffer 接口(interface)，用 Surface 类实现了 ANativeWindow 接口(interface)。Surface 类是 Producer-Consumer 设计模式中生产者一端。
 
-ANativeWindow / Surface 
+ANativeWindow 接口周期性使用的有2个方法：
+* dequeueBuffer() 缓冲区出队。
+* queueBuffer() 缓冲区入队。
 
-同步栅栏(Fence)的使用。
+这其实就是表明 ANativeWindow 接口背后是一个 BufferQueue。那对于其中的"Queue"，会有一些重要假设：
+* 这个队列是一个 FIFO 队列。里面的 Buffer 要按序循环使用。这是一个很重要的约定。这意味着：
+  - 从这个队列里取出的 Buffer 要按照取出时的顺序放回去。
+  - 一般是 dequeueBuffer() / queueBuffer() 调用成对出现。
+  - 但也可以连续取出多个 Buffer，使用完后，在入队时要确保按照取出时的顺序放回去。这多用于 Camera / Video 应用。
+* 这个队列里 Buffer 的个数允许调整。
+  - 对于 Surface 类，一般是3个 Buffer。
+  - 但也可以调整得更多个，如在 Camera / Video 应用中，以空间换时间。
+
+在 Android 的实现里，BufferQueue 两端的接口是 IGraphicBufferProducer / IGraphicBufferConsumer。Surface 类就是通过 IGraphicBufferProducer 接口(interface)与 BufferQueue 类进行跨进程/线程打交道。
+
+IGraphicBufferConsumer 是 Producer-Consumer 设计模式中消费者一端的接口(interface)。该接口周期性使用的有2个方法：
+* acquireBuffer() 帧出队。
+* releaseBuffer() 帧入队。
+
+两端名字的不同，是设计者想表明：
+* IGraphicBufferProducer 一端，操作的是空闲缓冲区(Free Buffer)。IGraphicBufferConsumer 一端，操作的是带内容(Content)的帧(Frame)。
+* IGraphicBufferProducer 一端，可以连续取出多个 Buffer，但是要确保按照取出的顺序放回去。IGraphicBufferConsumer 一端，按照生成端先入先出的顺序，一次只取一个 Frame。
+
+## 同步栅栏(Fence)的使用
+
+在后面的[同步栅栏(Fence)]()章节里详细介绍了 Fence 的概念和由来。BufferQueue，既是使用 Buffer 的通道，也是使用同步栅栏(Fence)的通道。在 BufferQueue 两端周期性使用的4个方法：
+* dequeueBuffer() 缓冲区出队。
+* queueBuffer() 缓冲区入队。
+* acquireBuffer() 帧出队。
+* releaseBuffer() 帧入队。
+都带有同步栅栏(Fence)参数。
+
+根据参数的进出方向不同，对应到[Hardware Composer 集成](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E5%BA%95%E5%B1%82%E6%8E%A5%E5%8F%A3%E4%B8%8E%E7%BA%A6%E5%AE%9A#hardware-composer-%E9%9B%86%E6%88%90)一节里介绍的 HWC 使用的3个同步栅栏(Fence)中的2个：获取栅栏(Acquire fence) 和 释放栅栏(Release fence)。
+
+根据参数的进出方向：
+* dequeueBuffer() 缓冲区出队。空闲缓冲区带着的是消费者 HWC 传递过来的释放栅栏(Release fence)。生产者需要等待 Release fence 发信号，才代表着消费者获取内容完毕，该缓冲区可以交给生产者使用。
+* queueBuffer() 缓冲区入队。生产者生成获取栅栏(Acquire fence)，代表着虽然缓冲区里的内容还在由 GPU 渲染，但生产端的 CPU 已经无事可做，所以提前提交给消费端 CPU 了。
+* acquireBuffer() 帧出队。有内容的帧带着的是生产者传递过来的获取栅栏(Acquire fence)。消费者 HWC 需要等待Acquire fence 发信号，才代表着生产者生成内容完毕，该帧可以交给消费者使用。
+* releaseBuffer() 帧入队。消费者 HWC 生成释放栅栏(Release fence)，代表着虽然缓冲区里的内容还在等待读取，但消费端的 CPU 已经无事可做，所以提前交还给生产端 CPU 了。
 
 与EGL/OpenGLES的关系。
 ## EGL / OpenGLES Android extension 
@@ -248,6 +284,8 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
 通过更改“当前” EGLSurface，指定线程可在多个 EGLSurface 之间进行切换。一个 EGLSurface 一次只能在一个线程上处于当前状态。 
 
 要从原生代码创建 EGL 窗口 Surface，可将 EGLNativeWindowType 的实例传递到 eglCreateWindowSurface()。EGLNativeWindowType 是 ANativeWindow 的同义词，你可以自由地在它们之间转换。
+
+代码示例
 
 约定。有限状态机。用途。 
 
@@ -307,11 +345,12 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 因为打开硬件 VSYNC 信号时，对手机的功耗会有影响。所以一个开发经验就是，只在必要的时候打开硬件 VSYNC 信号，采样并建立模型，预测硬件 VSYNC 信号发生的时间点，然后关闭硬件 VSYNC 信号，只使用软件 VSYNC 信号。这样对于降低手机功耗有好处。
 
-# HWC / VSYNC / Fence 三者的相互关系
+# 同步栅栏(Fence)
 
-要想设计出优秀的 Android 图形系统，这三者必须紧密配合，才能使得图形界面输出快速和平滑。这其中，涉及到许多概念、假设和约定。
+在 Android 图形系统里，是一个多进程多线程并发的模型。Buffer / HWC / VSYNC 这三者的数据流动十分复杂。为了使得图形界面输出正确，而且快速和平滑，系统需要同步机制。这其中，涉及到许多概念、假设和约定。
 
 ## 问题的由来
+
 在文档[microconference]里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它是重要的讨论。
 
 同步是很重要的，因为它允许在图形和媒体管道里更好地利用并行性。通常你可以认为管道作为在一个系列上摆弄缓冲区的不同设备的集合。每个步骤都要彻底完成当前任务，在它输出缓冲区到下一步骤之前。然而，在许多情况下，在每个步骤中所需要的一些开销工作，不是严格需要有要被处理的数据。所以，在缓冲区仍然在被填充的过程中，你可以尝试并行做这些开销的步骤，例如创建缓冲区给显示器。然而，这需要有一些内部锁机制，可以让一个步骤发出信号到下一个步骤，它实际上已经完成任务的时候。步骤之间的这项协议是“同步契约”。 
@@ -320,7 +359,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 现在的 Android 的“同步契约”是显式同步方式。也就是，如果用户跨进程/线程使用对象，不能假设该对象是进程两端自动同步的。用户要显式地调用同步框架接口，自己确保对象在两端的同步。
 
-显式同步是必需的，它提供了一种以同步方式获取和释放 Gralloc 缓冲区的机制。显式同步允许图形缓冲区的生产方和消耗方在完成对缓冲区的处理时发出信号。这允许 Android 异步地将要读取或写入的缓冲区加入队列，并且确定另一个消耗方或生产方当前不需要它们。有关详细信息，请参阅[同步框架](https://source.android.com/devices/graphics/index.html#synchronization_framework)一文。 
+显式同步是必需的，它提供了一种以同步方式获取和释放 gralloc buffer 的机制。显式同步允许图形缓冲区的生产方和消耗方在完成对缓冲区的处理时发出信号。这允许 Android 异步地将要读取或写入的缓冲区加入队列，并且确定另一个消耗方或生产方当前不需要它们。有关详细信息，请参阅[同步框架](https://source.android.com/devices/graphics/index.html#synchronization_framework)一文。 
 
 显式同步的优点包括不同设备上的行为差异较小、对调试的支持更好，并且测试指标更完善。例如，同步框架输出可以轻松指出问题区域和根本原因，而集中于 SurfaceFlinger 的演示时间戳可以显示系统的正常流程中发生事件的时间。 
 
