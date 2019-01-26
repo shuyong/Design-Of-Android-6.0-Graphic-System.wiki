@@ -212,6 +212,9 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 将这两个 Buffer 的有限状态机放一起观察，将会发现两者的异同：
 ![Buffer - Producer-Consumer](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20Producer-Consumer.svg)
 
+而前面所说的 Dequeued / Queued / Acquired / Released 这4种状态，是指 Buffer 在 BufferQueue 里的状态。
+![Buffer Queue State](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/pattern-design/03-bufferqueue-03.svg)
+
 回头看直接使用 ANativeWindowBuffer 和通过 ANativeWindow 使用 ANativeWindowBuffer 的不同。最大的不同在于直接使用 ANativeWindowBuffer，绘制在 Buffer 的内容是没有自动出口的，不会自动渲染到屏幕上的。要想该 Buffer 里的内容能输出出来，则需要多做一些工作。
 
 对于 GPU，则是把 GL Texture 里的内容贴到 EGL Surface上。而这 EGL Surface，其实就是一个 ANativeWindow 被绑定到 EGL 里生成的对象，从 GL Texture 贴来的内容，就被渲染到 BufferQueue 管理的 Buffer 上面。接着用户通过调用 eglSwapBuffers() 函数，底层就会调用 ANativeWindow::queueBuffer()，于是绘制内容就被发送出去了。底层接着再调用 ANativeWindow::dequeueBuffer()，于是上层用户又有新的 Buffer 可以贴图了。
