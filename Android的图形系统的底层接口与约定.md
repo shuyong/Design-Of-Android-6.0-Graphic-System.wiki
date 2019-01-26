@@ -307,9 +307,11 @@ EGL 不提供锁定/解锁调用，而是由用户发出绘制命令，然后调
     mEglSurface = eglCreateWindowSurface(mEglDisplay, mEglConfig, (EGLNativeWindowType)anw, NULL);
 ```
 
+最终，在调用 eglSwapBuffers() 时，EGL 模块会使用 ANativeWindow 对象的 queueBuffer() / dequeueBuffer() 方法来交换 Buffer，提交数据。GLES 模块会使用 ANativeWindowBuffer 对象的 lock() / unlock() 方法来锁定和解锁当前 Buffer。
+
 ### EGLImage
 
-EGLImage 是一块可以由 GPU 直接渲染的缓冲区，可以绑定到一个 Texture / FBO ID 上，然后由 GLES 将绘图结果渲染到下面的一个 ANativeWindowBuffer 中。
+EGLImage 是一块可以由 GPU 直接渲染的缓冲区，可以附着到一个 Texture 或 FBO ID 上，然后由 GLES 将绘图结果渲染到下面绑定着的一个 ANativeWindowBuffer 中。所以，生成 EGLImage 需要的是一个 ANatvieWindowBuffer 对象。
 
 下面是代码示例：
 ```C++
@@ -337,16 +339,19 @@ EGLImageKHR img = eglCreateImageKHR(eglGetDisplay(EGL_DEFAULT_DISPLAY), EGL_NO_C
 glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 ```
 
+最终，GLES 模块会调用 ANativeWindowBuffer 对象里的 lock() / unlock() 方法去使用该 Buffer。
+
 ### 限制与问题
+
 在绘图或合成时，当我们有内容要向一个 gralloc buffer 绘制，我们必须用它创建一个 EGLImage，并创建一个 GL 纹理对象包装这个 EGLImage。 
 
 我们没有的好方法从一个 GL 纹理中取消附着 gralloc buffer。一种方法是用另外一个新的 gralloc buffer 去附着这个 EGLImage，从而释放出旧的 gralloc buffer。 
 
-另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。 
+另一种方法是只销毁 GL 纹理对象（然后每次重新创建它）。 但这会有性能问题。
 
-相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
+这是 GLES 函数接口的限制。如果我们想要在程序里使用多个 OpenGL 纹理，而每个纹理附着的 Buffer 想使用 Producer-Consumer 模式进行多进程/线程并发处理时，这会是一个问题。相比之下，SurfaceFlinger 并不需要担心这个，因为它仅使用一个 OpenGL 纹理，这样，当它为了它的合成绑定一个新的 GraphicBuffer 时，就会自动解除前一个 GraphicBuffer 的绑定！ 
 
-对于按照 Producer-Consumer 设计模式实现新的 Buffer Queue 有影响。
+这对于按照 Producer-Consumer 模式实现新的 Buffer Queue 有影响。FireFox OS 在复用 Android HAL 代码时，在这里就碰到了问题。因为 FireFox Engine 是并发使用多个 OpenGL 纹理。使用时，只能用一个新的 gralloc buffer 顶出旧的 gralloc buffer，而旧的 gralloc buffer 不能主动释放。这样，生产者可能有一段时间会因为没有 Buffer 可用而陷入等待。
 
 # HWComposer 的接口与约定
 
