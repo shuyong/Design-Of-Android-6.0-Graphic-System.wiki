@@ -368,6 +368,8 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 
 # HWComposer 的接口与约定
 
+## 背景知识
+
 从前面的文章我们了解到，Android 中的图形服务器(SurfaceFlinger)的最主要功能就是合成窗口内容，并将其送到显示设备上进行显示。窗口(Window)在 Android 里的专有对象就是表面(Surface)。SurfaceFlinger 实际上是使用 OpenGL(GPU) 来合成不同的屏幕和表面(Surface)。
 
 在最初的描述和设计中，硬件合成器(Hardware Composer / HWC)是一个 SurfaceFlinger 中的插件小模块，它帮助将一些表面合成的负载转移到专门的显示硬件上。通常，这只是一个2D GPU 或 2D 硬件合成器(2D Hardware Composer)。但有些硬件方案在图形部分也有特殊的“覆盖层平面(Overlay planes)”可以使用。这在几个方面减轻了 GPU 负载，潜在地提高了性能。
@@ -388,6 +390,26 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 ![Hardware Composer Device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/hwc%20composer%20device%20Class%20Diagram.svg)
 
 在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
+
+## 数据结构与概念
+
+hwc_layer_t::compositionType
+* HWC_FRAMEBUFFER
+* HWC_OVERLAY
+* HWC_BACKGROUND
+* HWC_FRAMEBUFFER_TARGET
+* HWC_SIDEBAND
+* HWC_CURSOR_OVERLAY
+
+struct hwc_layer_1
+
+struct hwc_display_contents_1
+
+struct hwc_procs
+
+struct hwc_composer_device_1
+* (*prepare)()
+* (*set)()
 
 # Framebuffer Device 的接口与约定
 
