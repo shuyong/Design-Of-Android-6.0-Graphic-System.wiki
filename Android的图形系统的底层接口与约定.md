@@ -381,7 +381,7 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 Hardware Composer 对象则进行另一半的工作。首先是确定使用可用硬件合成缓冲区的最有效方法：
 * Overlay planes
 * GPU composition
-* Blit/2D engine
+* Blit / 2D engine
 
 其次，用最有效方法完成合成。最后，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
 
@@ -393,23 +393,92 @@ Hardware Composer 对象则进行另一半的工作。首先是确定使用可�
 
 ## 数据结构与概念
 
-hwc_layer_t::compositionType
-* HWC_FRAMEBUFFER
-* HWC_OVERLAY
-* HWC_BACKGROUND
-* HWC_FRAMEBUFFER_TARGET
-* HWC_SIDEBAND
-* HWC_CURSOR_OVERLAY
+HWC 的设计也是围绕着用 C 语言结构定义的两个接口(interface)展开：
+* hwc_composer_device_1 代表着 HWC 的硬件抽象。继承自 hw_device_t 接口，由 HAL 底层模块实现。
+* hwc_procs 调用 HWC 接口的调用者必须实现并向 HWC 传入这个接口，代表着调用者必须监听并处理 HWC 上报的3个事件：
+  - invalidate
+  - vsync
+  - hotplug
 
-struct hwc_layer_1
+![HWC device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/hwc%20composer%20device%20Class%20Diagram.svg)
 
-struct hwc_display_contents_1
+hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
+* (*prepare)() 调用者与 HWC 协商，准备调用 HWC。
+  - 调用者在每个层(layer)的参数"hwc_layer_t::compositionType"里要求 HWC 采用 GPU 或 2D engine 处理该层。
+  - HWC 在返回参数里提示调用者，因为资源的限制，有些层由调用者采用 GPU 处理，有些层由 HWC 采用 2D engine 处理。
+* (*set)() 执行合成操作。
+  - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。显示屏幕上是有各种空洞的内容。
+  - HWC 在 (*set)() 里，采用 2D engine 对剩下的层都执行合成操作。实际上就是用剩下的层的内容填补了显示屏幕上的空洞。
 
-struct hwc_procs
+之所以会有这样的两段操作，是因为：
+* GPU 是通用型的，可以实现各种颜色格式的各种合成算法。而 2D engine 能实现的算法是有限的，通道资源是有限的。
+* 因为厂商实现的不同，有些类型的合成操作，采用 GPU 或 2D engine 处理更快更省电。
 
-struct hwc_composer_device_1
-* (*prepare)()
-* (*set)()
+上面2个方法的参数，就它们可以同时向给多个显示设备输送内容。在 Android 6.0 里，可以有3种类型的显示设备：
+* 主显示设备(LCD)
+* 扩展显示设备(热插拔的 HDMI)
+* 虚拟显示设备(抓屏或无线屏显)
+
+在 Android 6.0 里，必须存在一个主显示设备，否则系统在初始化时会崩溃。在手机设备里，这大多是 LCD 设备。在 PC 机里，则是 HDMI 设备。所以，在 Android for PC 的版本里，在 Android 启动过程中，必须插入 HDMI 设备，让 Android 图形系统初始化完成。后面才可以热插拔 HDMI 设备。
+
+所以上面2个方法的参数，同时可以处理 N 个(N >= 2)显示设备。数组的个数要 N >= 2，如果不存在扩展显示设备，也需要该数组元素，只是里面的成员都清零。
+
+由上面2个方法的参数可知，代表显示设备的数据结构就是 hwc_display_contents_1。该结构包含了本次合成操作中要处理的层(layer)，由数据结构 hwc_layer_1 代表。每个层都有一个 Frame，对应的就是客户端里的窗口(ANativeWindow)里某个瞬间的内容。每个设备要处理的层列表可以不一样。典型的就是用扩展或虚拟显示设备看视频，在手机屏幕上显示的是操作界面，在大屏幕上显示的是视频内容。
+
+层结构 hwc_layer_t 里的参数影响着合成操作：
+* hwc_layer_t::compositionType 经过协商和最后执行的层的合成类型。
+  - HWC_FRAMEBUFFER 该层由调用者采用 GPU 绘制到显示内存(Framebuffer)上。
+  - HWC_OVERLAY 该层由 HWC 采用 2D engine 处理合成。
+  - HWC_BACKGROUND 该层是背景层，刷上单一的背景颜色。系统里只有一个背景层。
+  - HWC_FRAMEBUFFER_TARGET 该层保存着 HWC_FRAMEBUFFER 层合成的结果。实际上就是显示内存(Framebuffer)。申请该 Buffer 时需要增加参数"GRALLOC_USAGE_HW_FB"。
+  - HWC_SIDEBAND 该层的内容由边带缓冲数据流填充。
+  - HWC_CURSOR_OVERLAY 该层是光标层，由 HWC 处理。HWC 通过 setCursorPositionAsync() 方法异步地更新光标位置。
+* hwc_layer_t::hints 底层 HWC 给调用者的提示。
+  - HWC_HINT_TRIPLE_BUFFER 提示该层的窗口需要三缓冲。
+  - HWC_HINT_CLEAR_FB 提示调用者将该显示内存(Framebuffer)刷上透明的颜色（清零）。调用者必须处理这个标志。
+* hwc_layer_t::flags 调用者给底层 HWC 的标志。
+  - HWC_SKIP_LAYER 底层 HWC 跳过这层不处理。尽管该层设置了 HWC_OVERLAY 类型也是如此。
+  - HWC_IS_CURSOR_LAYER 该层是光标层。底层 HWC 最后按照 HWC_CURSOR_OVERLAY 类型处理。
+
+上述的参数和协商结果很容易让人迷惑。所以有必要列表说明。
+
+在调用 (*prepare)() 时，调用者给底层 HWC 的方向，2个参数：
+* hwc_layer_t::compositionType
+  - HWC_BACKGROUND 当底层 HWC 不能处理该类型时，会把它更改为 HWC_FRAMEBUFFER 类型，提示调用者处理该层。
+  - HWC_FRAMEBUFFER_TARGET
+    # 告诉底层 HWC，该层为显示内存(Framebuffer)。底层 HWC 需要做特殊处理。
+    # 如果底层 HWC 有能力和资源，可以把其它层都改为 HWC_OVERLAY 或 HWC_BACKGROUND。这样调用者就不需要采用 GPU 处理合成操作。在调用 (*set)() 操作时，底层 HWC 也会忽略该层。
+    # 实际上该层就是合成结果的目标层。
+  - HWC_FRAMEBUFFER 该层由调用者采用 GPU 处理。当调用者设置该类型时，同时会设置层表的标志为 HWC_GEOMETRY_CHANGED。这是层的合成类型的缺省参数。当底层 HWC 能处理该层时，更改类型为 HWC_OVERLAY。
+  - HWC_SIDEBAND 当底层 HWC 不能处理该类型时，会把它更改为 HWC_FRAMEBUFFER 类型，提示调用者处理该层。
+* hwc_layer_t::flags
+
+在调用 (*prepare)() 后，底层 HWC 给调用者的方向，2个参数：
+* hwc_layer_t::compositionType
+  - HWC_FRAMEBUFFER 当底层 HWC 不能处理 HWC_BACKGROUND 或 HWC_SIDEBAND 类型时，更改为 HWC_FRAMEBUFFER，提示调用者处理该层。
+  - HWC_OVERLAY 当底层 HWC 能处理该层时，更改类型为 HWC_OVERLAY。并且它的合成用的一定不是 GPU。
+  - HWC_CURSOR_OVERLAY 当调用者设置 hwc_layer_t::flags 为 HWC_IS_CURSOR_LAYER 时，当底层 HWC 能处理该层时，更改为 HWC_CURSOR_OVERLAY 类型，否则更改为 HWC_FRAMEBUFFER 类型。
+* hwc_layer_t::hints
+
+相应的，设备也有一个标志参数 hwc_display_contents_1_t::flags
+* HWC_GEOMETRY_CHANGED 调用者指示底层 HWC，虽然层列表里，层的 buffer handle 有可能没变化，但 buffer 的内容一定有变化。
+  - 在调用 (*prepare)() 前，调用者将设备标志设置为 HWC_GEOMETRY_CHANGED，同时将每个应用窗口的层设置为缺省值 HWC_FRAMEBUFFER。应用有特殊要求的，更改为其它类型。
+  - 底层 HWC 将自己能处理的层都更改为 HWC_OVERLAY 或 HWC_CURSOR_OVERLAY，不能处理的更改为 HWC_FRAMEBUFFER。
+  - 在调用 (*set)() 后，调用者从设备标志去掉 HWC_GEOMETRY_CHANGED。
+  - 如果不设置该标志，在前后两次调用 (*prepare)() 时，底层 HWC 可以做优化，如果层列表里，层的 buffer handle 没有变化，可以认为 buffer 的内容没有变化。
+
+## 显示路径
+
+在每个显示设备的层列表里：
+* 在应用窗口的层列表的最后，一定要增加一个 HWC_FRAMEBUFFER_TARGET 层。
+  - HWC_FRAMEBUFFER_TARGET 层，在申请时要增加参数"GRALLOC_USAGE_HW_FB"。
+  - 往该层写入内容将会显示到显示设备上。
+* 如果底层 HWC 底层不能处理的层，将由调用者采用 GPU 合成到 HWC_FRAMEBUFFER_TARGET 层上。
+  - GLES 需要一个 EGLSurface，所以该层一定属于一种 Surface，背后有一个 BufferQueue。
+  - 这种特殊的 FramebufferSurface 和普通的 Surface 最大的不同在于：
+    # 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
+    # 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
+* 底层 HWC 底层能处理的 HWC_OVERLAY 层，可以假定其合成结果也存放到 HWC_FRAMEBUFFER_TARGET 层上。
 
 # Framebuffer Device 的接口与约定
 
