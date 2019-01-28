@@ -376,14 +376,14 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 
 因此可以认为，Android 硬件合成器(Hardware Composer / HWC)是一个抽象的 2D 合成器的软件库。它可以将 GPU 负责的一部分屏幕和表面(Surface)合成转移到它这里来，以便减轻 GPU 的负荷。基于 HWC HAL，芯片厂商可以实现他们专有的 2D 合成器的软件库，其中集成了芯片平台的 2D 硬件合成器。
 
-如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 图形渲染的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。因此，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
+如今，硬件合成器(Hardware Composer / HWC)对象已经是整个显示子系统的硬件抽象实现，是所有 Android 合成操作的核心，并且接管了显示设备的管理。SurfaceFlinger 可以将某些合成工作委托给 Hardware Composer 对象，以分担 GPU 上的工作量。SurfaceFlinger 只是充当另一个 OpenGL ES 客户端。有时，在 SurfaceFlinger 将一个或两个缓冲区合成到第三个缓冲区中的过程中，它会使用 OpenGL ES。 
 
-Hardware Composer 对象则进行另一半的工作。首先是确定使用可用硬件合成缓冲区的最有效方法：
+Hardware Composer 对象则进行另一半的工作。首先是和 SurfaceFlinger 协商确定使用可用硬件合成缓冲区的最有效方法：
 * Overlay planes
 * GPU composition
 * Blit / 2D engine
 
-其次，用最有效方法完成合成。最后，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
+接着，SurfaceFlinger 和 HWC 各自用最有效方法完成合成，将最终合成帧(Frame)送到显示设备上。这样的工作模式使得合成的功耗比通过 GPU 执行所有计算更低。
 
 另外，Hardware Composer 对象必须支持事件，其中之一是 VSYNC 事件，另一个是支持即插即用 HDMI 的热插拔事件。 
 
