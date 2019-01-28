@@ -407,7 +407,7 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
   - 调用者在每个层(layer)的参数"hwc_layer_t::compositionType"里要求 HWC 采用 GPU 或 2D engine 处理该层。
   - HWC 在返回参数里提示调用者，因为资源的限制，有些层由调用者采用 GPU 处理，有些层由 HWC 采用 2D engine 处理。
 * (*set)() 执行合成操作。
-  - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。显示屏幕上是有各种空洞的内容。
+  - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。显示屏幕上就出现有各种空洞的内容。
   - HWC 在 (*set)() 里，采用 2D engine 对剩下的层都执行合成操作。实际上就是用剩下的层的内容填补了显示屏幕上的空洞。
 
 之所以会有这样的两段操作，是因为：
@@ -423,7 +423,7 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
 
 所以上面2个方法的参数，同时可以处理 N 个(N >= 2)显示设备。数组的个数要 N >= 2，如果不存在扩展显示设备，也需要该数组元素，只是里面的成员都清零。
 
-由上面2个方法的参数可知，代表显示设备的数据结构就是 hwc_display_contents_1。该结构包含了本次合成操作中要处理的层(layer)，由数据结构 hwc_layer_1 代表。每个层都有一个 Frame，对应的就是客户端里的窗口(ANativeWindow)里某个瞬间的内容。每个设备要处理的层列表可以不一样。典型的就是用扩展或虚拟显示设备看视频，在手机屏幕上显示的是操作界面，在大屏幕上显示的是视频内容。
+由上面2个方法的参数可知，代表显示设备的数据结构就是 hwc_display_contents_1。该结构包含了本次合成操作中要处理的层(layer)，由数据结构 hwc_layer_1 代表。每个层都有一个 Frame，对应的就是客户端里的窗口(ANativeWindow)里某个瞬间的内容。每个显示设备要处理的层列表可以不一样。典型的就是用扩展或虚拟显示设备看视频，在手机屏幕上显示的是操作界面，在大屏幕上显示的是视频内容。
 
 层结构 hwc_layer_t 里的参数影响着合成操作：
 * hwc_layer_t::compositionType 经过协商和最后执行的层的合成类型。
@@ -446,9 +446,9 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
 * hwc_layer_t::compositionType
   - HWC_BACKGROUND 当底层 HWC 不能处理该类型时，会把它更改为 HWC_FRAMEBUFFER 类型，提示调用者处理该层。
   - HWC_FRAMEBUFFER_TARGET
-    # 告诉底层 HWC，该层为显示内存(Framebuffer)。底层 HWC 需要做特殊处理。
-    # 如果底层 HWC 有能力和资源，可以把其它层都改为 HWC_OVERLAY 或 HWC_BACKGROUND。这样调用者就不需要采用 GPU 处理合成操作。在调用 (*set)() 操作时，底层 HWC 也会忽略该层。
-    # 实际上该层就是合成结果的目标层。
+    + 告诉底层 HWC，该层为显示内存(Framebuffer)。底层 HWC 需要做特殊处理。
+    + 如果底层 HWC 有能力和资源，可以把其它层都改为 HWC_OVERLAY 或 HWC_BACKGROUND。这样调用者就不需要采用 GPU 处理合成操作。在调用 (*set)() 操作时，底层 HWC 也会忽略该层。
+    + 实际上该层就是合成结果的目标层。
   - HWC_FRAMEBUFFER 该层由调用者采用 GPU 处理。当调用者设置该类型时，同时会设置层表的标志为 HWC_GEOMETRY_CHANGED。这是层的合成类型的缺省参数。当底层 HWC 能处理该层时，更改类型为 HWC_OVERLAY。
   - HWC_SIDEBAND 当底层 HWC 不能处理该类型时，会把它更改为 HWC_FRAMEBUFFER 类型，提示调用者处理该层。
 * hwc_layer_t::flags
@@ -476,8 +476,8 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
 * 如果底层 HWC 底层不能处理的层，将由调用者采用 GPU 合成到 HWC_FRAMEBUFFER_TARGET 层上。
   - GLES 需要一个 EGLSurface，所以该层一定属于一种 Surface，背后有一个 BufferQueue。
   - 这种特殊的 FramebufferSurface 和普通的 Surface 最大的不同在于：
-    # 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
-    # 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
+    + 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
+    + 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
 * 底层 HWC 底层能处理的 HWC_OVERLAY 层，可以假定其合成结果也存放到 HWC_FRAMEBUFFER_TARGET 层上。
 
 # Framebuffer Device 的接口与约定
