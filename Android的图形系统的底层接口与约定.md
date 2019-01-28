@@ -470,7 +470,7 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
 ## 显示路径
 
 在每个显示设备的层列表里：
-* 在应用窗口的层列表的最后，一定要增加一个 HWC_FRAMEBUFFER_TARGET 层。
+* 在以 z-order 排序的应用窗口的层列表里，最下面一定要增加一个 HWC_FRAMEBUFFER_TARGET 层。
   - HWC_FRAMEBUFFER_TARGET 层，在申请时要增加参数"GRALLOC_USAGE_HW_FB"。
   - 往该层写入内容将会显示到显示设备上。
 * 如果底层 HWC 底层不能处理的层，将由调用者采用 GPU 合成到 HWC_FRAMEBUFFER_TARGET 层上。
@@ -479,6 +479,16 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
     + 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
     + 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
 * 底层 HWC 底层能处理的 HWC_OVERLAY 层，可以假定其合成结果也存放到 HWC_FRAMEBUFFER_TARGET 层上。
+* 所以，不论是 GLES 路径还是 2D engine 路径，最终的合成结果都会来到 HWC_FRAMEBUFFER_TARGET 层上。
+
+## 同步栅栏(Fence)的应用
+
+合成服务器是内容汇总的地方，所以也是同步栅栏(Fence)集中处理的地方。
+* 在读取每层的内容前，合成服务器或 HWC 做为消费者，都会等待生产者的获取栅栏(Acquire fence)信号。
+* 为了并发性，合成服务器会尽快地给生产者释放 Buffer，并且附带一个释放栅栏(Release fence)。生产者必须等待该信号，表明合成服务器或 HWC 已经读取内容完毕，生产者才可以生成新的内容。
+* 当合成操作真正执行完毕，底层 HWC 会发出退出栅栏(Retire fence)信号。该信号可以校验 SW VSYNC。
+
+关于[同步栅栏(Fence)](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E5%BA%95%E5%B1%82%E6%8E%A5%E5%8F%A3%E4%B8%8E%E7%BA%A6%E5%AE%9A#%E5%90%8C%E6%AD%A5%E6%A0%85%E6%A0%8Ffence)的详细讨论见下面的章节。
 
 # Framebuffer Device 的接口与约定
 
