@@ -60,7 +60,7 @@ Android 本地资源接口(native_handle_t)，声明于 native_handle.h，用于
 
 ### Buffer 的管理 
 
-Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明于 gralloc.h。gralloc 模块就是对 Buffer 资源的管理模块，参加文档[1]。该模块也是很通常地分为两个部分：gralloc_module_t(继承自 hw_module_t) / alloc_device_t(继承自 hw_device_t)。后面对 gralloc 模块的表述，是指整体功能，不区分具体哪个类。 
+Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明于 gralloc.h。gralloc 模块就是对 Buffer 资源的管理模块，参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)。该模块也是很通常地分为两个部分：gralloc_module_t(继承自 hw_module_t) / alloc_device_t(继承自 hw_device_t)。后面对 gralloc 模块的表述，是指整体功能，不区分具体哪个类。 
 
 ### 同步机制 
 
@@ -151,13 +151,13 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 ### 颜色空间，格式和内存布局(Color Space, Formats and Memory Layout)
 
-这里有几种颜色空间，其中最熟悉的是 YCbCr（图像）和 RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些 RGB 编码例子包括 RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr 编码格式通常采用色度子采样。见文档[1]的说明。
+这里有几种颜色空间，其中最熟悉的是 YCbCr（图像）和 RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些 RGB 编码例子包括 RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr 编码格式通常采用色度子采样。参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)的说明。
 
 ### 堆砌(Tiling)
 
 如果片上系统(SoC)的硬件使用访问相邻像素块为主的算法，那么安排图像内存布局，使得相邻像素以线状布局，而不是通常的位置的布局，这可能更有效率。这称为平铺。 
 
-一些图形/图像硬件使用更精细的拼接，例如支持两种拼接大小：一组小拼接可以以某种扫描顺序排列在较大的拼接内。见文档[1]的说明。
+一些图形/图像硬件使用更精细的拼接，例如支持两种拼接大小：一组小拼接可以以某种扫描顺序排列在较大的拼接内。参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)的说明。
 
 ### 压缩(Compression)
 
@@ -197,7 +197,7 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 实际上，对于 Buffer 的用户，CPU 或 GPU，只需要 lock() / unlock() 方法就足够了。因此，Buffer 最简单的有限状态机如下：
 ![Buffer - native](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20native.svg)
 
-这种情况多用于在程序内部申请实现了 ANativeWindowBuffer 接口的 Buffer 类，并将其生成为 EGLImage，然后绑定到 GL Texture，最后，使用 GL 的函数绘图，结果就保存在 Buffer 上面了。在这个过程中，会有两重的 lock() / unlock() 操作。
+这种情况多用于在程序内部申请实现了 ANativeWindowBuffer 接口的 Buffer 类，并将其生成为 EGLImage，然后绑定到 GLES Texture，最后，使用 GLES 的函数绘图，结果就保存在 Buffer 上面了。在这个过程中，会有两重的 lock() / unlock() 操作。
 
 如果使用实现了 ANativeWindow 接口的 Window 类，则暗示了背后有一个 BufferQueue，而该类则做为 BufferQueue 的生产端。所以 ANativeWindow 接口的最重要的方法就是 dequeueBuffer() / queueBuffer()。在这种情况下 Buffer 的有限状态机如下：
 ![Buffer - Producer](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/Android%20Native%20Window%20Buffer%20Statemachine%20Diagram%20-%20Producer.svg)
@@ -389,7 +389,7 @@ Hardware Composer 对象则进行另一半的工作。首先是和 SurfaceFlinge
 
 ![Hardware Composer Device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/hwc%20composer%20device%20Class%20Diagram.svg)
 
-在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息见文档[Implementing the Hardware Composer HAL][Hardware Composer 2.0]。
+在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息参见文档[Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)和[Hardware Composer 2.0](https://blog.linuxplumbersconf.org/2016/ocw//system/presentations/4185/original/LPC%20HWC%202.0%20&%20drm_hwcomposer%20.pdf)。
 
 ## 数据结构与概念
 
@@ -502,7 +502,7 @@ Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接
 
 # VSYNC 信号的接口与约定
 
-对于 VSYNC 信号，在文档[9]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+对于 VSYNC 信号，在文档[VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 实现 VSYNC 的目标很简单：VSYNC 可将某些事件同步到显示设备的刷新周期。应用总是在 VSYNC 边界上开始绘制，而 SurfaceFlinger 总是在 VSYNC 边界上进行合成。这样可以消除卡顿，并提升图形的视觉表现。 
 
@@ -521,7 +521,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 ## 问题的由来
 
-在文档[microconference]里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它是重要的讨论。
+在文档[microconference](https://lwn.net/Articles/569704/)里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它十分重要的讨论。
 
 同步是很重要的，因为它允许在图形和媒体管道里更好地利用并行性。通常你可以认为管道作为在一个系列上摆弄缓冲区的不同设备的集合。每个步骤都要彻底完成当前任务，在它输出缓冲区到下一步骤之前。然而，在许多情况下，在每个步骤中所需要的一些开销工作，不是严格需要有要被处理的数据。所以，在缓冲区仍然在被填充的过程中，你可以尝试并行做这些开销的步骤，例如创建缓冲区给显示器。然而，这需要有一些内部锁机制，可以让一个步骤发出信号到下一个步骤，它实际上已经完成任务的时候。步骤之间的这项协议是“同步契约”。 
 
@@ -533,7 +533,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 显式同步的优点包括不同设备上的行为差异较小、对调试的支持更好，并且测试指标更完善。例如，同步框架输出可以轻松指出问题区域和根本原因，而集中于 SurfaceFlinger 的演示时间戳可以显示系统的正常流程中发生事件的时间。 
 
-该通信是通过使用同步栅栏(Fence)来完成的。在请求用于消耗或生产的缓冲区时，必须使用同步栅栏(Fence)。同步框架由三个主要构造块组成：sync_timeline、sync_pt 和 sync_fence。在文档[implement-vsync][Android Sync]中，对此有详细的说明。 
+该通信是通过使用同步栅栏(Fence)来完成的。在请求用于消耗或生产的缓冲区时，必须使用同步栅栏(Fence)。同步框架由三个主要构造块组成：sync_timeline、sync_pt 和 sync_fence。在文档[implement-vsync](https://source.android.com/devices/graphics/implement-vsync)和[Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)中，对此有详细的说明。 
 
 同步栅栏(Fence)是 Android 图形系统的关键部分。栅栏(Fence)允许 CPU 工作与并行的 GPU 工作相互独立进行，仅在存在真正的依赖关系时才会阻塞。 
 
@@ -615,23 +615,83 @@ HWC 2.0 中同步栅栏(Fence)的含义相对于以前版本的 HAL 已有很大
 
 # 代码复用
 
-画家/画布/画架/出版社的比喻。 
+Android OS 是一个极其成功的项目。Google 公司不但凭着高深的技术，也凭着高超的商业手段，将 Android 系统推广开来。在智能手机的世界里，Android 系统已经是占有率第一。在 Linux 世界里，Android 系统的占有率也是远远超过其它传统的 Linux 系统。在推广传统 Linux 系统时碰到的第一个拦路虎：缺少硬件平台和软件驱动的问题，在 Google 公司手里迎刃而解。以前要推广 Linux 系统，是求着厂商出板子、写驱动。而现在是厂商主动给 Android 系统出板子、写驱动。有了生态系统，什么都好说话。个中滋味，只有经历过的人才能体会。
 
-http://www.merproject.org/
+于是有人就想着借着 Android 系统里的板子和驱动，去推广传统 Linux 系统。因为第一个拦路虎没有了，板子和驱动都是现成的，推广传统 Linux 系统的难度大大降低。不过，在这种尝试过程中，也出现了问题。
 
-https://sailfishos.org/
+## 现有的问题
 
-http://www.tizen.org/
+Android 系统，不知是有意无意，全部采用了有别于传统 Linux 系统的不同的技术方案。可以说，除了 Linux Kernel 相似之外，其它的地方都不同。这就形成了很高的技术壁垒，让传统 Linux 系统很难复用 Android 系统里的代码模块。
 
-FireFox OS
+首先碰到的问题有2个：
+1. C run-time library。在传统 Linux 系统里，C run-time library 是有名的 glibc。而在 Android 系统里，则是相对不出名的一个轻量级的 C 库：bionic。这就造成了一个问题，在传统 Linux 系统里的程序，既无法链接 Android 系统里的代码库，也无法直接调用代码库里的函数。让人有看着一个宝山却又无门而入的感觉。
+2. Init scripts。在传统 Linux 系统里，虽然 init 系统有过升级，但教本概念、程序空间的划分、进程间的通讯等等这些技术是相同的。也就是，可以更换多种 init 程序和脚本，但最后启动的图形工作环境是一样的。在最终的图形工作环境里，用户感觉不到差异。而 Android 系统的 init 程序、教本概念、程序空间的划分、进程间的通讯等等这些技术和传统 Linux 系统都不一样。两者就没有交换的可能。
+
+但是，难度再大也挡不住高手的挑战。这两个难题分别被人突破。于是，进一步的问题：分析 Android HAL 的接口与约定，复用 Android HAL 代码，则不但是有趣的事情，也是必要的事情。于是现在出现了两种解决方案：
+1. [Mer Project](http://www.merproject.org/)
+2. FireFox OS
+
+## Mer Project
+
+[Mer Project](http://www.merproject.org/)的解决方案是目前最成功，应用得最广的方案。除了 Mer Project 本身以外，还有这些项目在使用他们的方案：
+1. [Sailfish OS](https://sailfishos.org/)
+2. [Tizen OS](http://www.tizen.org/)
+3. [Asteroid OS](https://asteroidos.org)
+4. [webOS](http://webosose.org/)
+5. 国内外各种号称能复用 Android 驱动的方案，大多也是采用了 Mer Project 的技术。
+
+在这些项目里，Sailfish OS 是已经出产品，并且成功量产的项目。因此后面的分析，基本上就是针对他们的技术特点进行分析。
+
+对于上述的复用的第一个问题，Mer Project 采用的是 [libhybris](https://github.com/libhybris/libhybris) 技术进行解决。
+
+简单地说，glibc 程序之所以不能链接和调用 bionic 代码库，是因为编译系统里的 "linker & loader" 不一致造成的。这是不可调和的矛盾。但是，在 C 代码库里，有一个 "dlopen()/dlsym()" 动态装载和调用代码库的方式，能不能在 glibc 程序里动态装载 bionic 代码库呢？很遗憾，这个问题还是会回到 "linker & loader" 不一致的问题，造成装载失败。
+
+但是，任何难题总会露有一线生机。用 glibc 版本的 "dlopen()" 不能装载 bionic 代码库，用 bionic 版本的呢？幸运的是，因为 bionic 相当简单，所以 bionic 版本的 "dlopen()" 也相当简单，代码在 "bionic/linker/" 目录里。于是经过一番艰苦的努力，在 glibc 程序里就可以用 bionic 版本的 "dlopen()/dlsym()" 动态装载和调用 bionic 代码库了。
+
+这里不讨论 libhybris 技术，总之，第一个问题解决了。如果要想理解其中的奥秘，需要对 "linker & loader" 有一定的了解，还需要一点想象力，理解代码空间、符号解析、函数指针、C run-time library 的实现与参数的差异等问题。理解 libhybris 技术还是一件蛮有趣的事情，对什么是运行程序这个问题会有更深的理解。
+
+第二个问题也比较好解决：就是还是继续保留传统 Linux 系统里的 init 系统和脚本，使用这些脚本启动一些复用 Android HAL 所必须的 service。只要运行环境和参数给对了，这些 service 应该能正常运行。
+
+接着，更深的问题出现了，Android HAL 的接口与约定是什么？怎么样从 Android Framework 的代码里推测出相应的知识，然后复用 Android HAL？经过各位高手的努力，这个工程也有很大的进展。
+
+在 Mer Project 的图形系统里：
+1. 直接采用 gralloc module，重新实现了 ANativeWindow / ANativeWindowBufer 接口，使得 glibc 程序可以复用 EGL / GLES 库。
+2. 用 libhybris 技术重新封装了 EGL / GLES 库，使之实现了 wayland protocol。
+3. 整个图形系统采用 qt5 / wayland。
+4. 直接采用 HWC module，实现了 [qt5 / hwc qpa plugin](https://github.com/mer-hybris/qt5-qpa-hwcomposer-plugin)。
+5. 可以说：gralloc module / HWC module / VSYNC / Fence 这些接口都复用到了，然后实现了一个和 Android 不一样的图形系统。
+
+但是，在实践中，libhybris 技术也出现了一些问题：
+1. 毕竟是采用 hack 技术，而不是正规的调用方式，bionic 代码运行时有可能会有诡异的崩溃。BUG 很难定位，定位了也很难理解，理解了也很难解决。
+2. Android 每次大的升级，编译系统和代码库也会升级。libhybris 技术也许也需要随之升级。但是，bionic linker 每次的变动都是比较大的，移植到 libhybris 库里，工作量比较大。
+3. 现在 libhybris 技术，也只是在高通的几个芯片方案里得到比较充分的验证。在其它平台和方案里，可靠性还有待验证。
+
+但是，不管怎么样，在技术上，Mer Project 还是一个很成功的项目。差不多是复用 Android HAL 的唯一选择。
+
+## FireFox OS
+
+因为在 glibc 程序里复用 Android HAL 首先会碰到两个问题。解决起来，不但费时费力，还会有可靠性问题。于是 FireFox OS 采用了另外的方案：就是将自己移植到 Android 的运行环境里，全部的代码都用 Android 的编译器编译一遍。这样，这两个问题就消失了，FireFox OS 也就可以直接调用 Android HAL 的接口了。
+
+FireFox OS 之所以能这么做，是因为：
+1. FireFox Browser 原本就可以运行在很多不同的差异很大的 OS 里。于是 FireFox 本身的代码可移植性就很好，交叉编译脚本也很完善。
+2. 为了做到上面一点，FireFox 差不多就是自包含的系统，例如有自己的图形系统和输入系统，只需要实现一个相对薄层的移植层，就可以运行在新的环境里。也就是，FireFox 离一个独立的 OS 已经很接近了。
+
+其实，将大型软件系统移植到 也是Android 的运行环境里，是很普遍的事情。例如大型的视频系统，Kodi / VLC / Gstreamer，都有 Android 版本。只是这些程序是要想让自己成为一个合格的 Android 程序，所以是尽量调用 Android 高层的接口。而 FireFox OS 是要抛开 Android 高层，只留下 Android Framework / C++ 层以及下面的 Android HAL，然后自己做 OS。
+
+FireFox OS 复用 Android 代码库，也有自己的特色，就是尽可能复用 Android Framework / C++ 层的接口。例如，FireFox OS 复用的是 GraphicBuffer 类来使用 ANativeWindowBuffer 接口(interface)，而不是从 gralloc module 上面重新实现。这样可以减少工作量，也有利于提高可靠性。但是，他们为了不在 FireFox OS 的 C++ 代码里引入 Android C++ namespace，也采用了 C 语言级别的 hack 方式去调用 GraphicBuffer 类的代码。该方式相当的野蛮粗暴，也影响了可移植性。
+
+接着，他们再实现自己的 ANativeWindow 接口(interface)和背后的 BufferQueue，这是因为他们有他们自己的图形系统和跨进程协作方式。这正是因为这点，他们也遇到了麻烦。因为他们在进程里使用了多个 Texture ID 及其绑定的 EGLImage，这样可以并发渲染图形。但是因为 GLES 没有直接从 Texture ID 中解除绑定 EGLImage 的接口，从而也影响了并发的效率。
+
+不管怎么样，FireFox OS 也是已经出产品，并且成功量产的项目。可惜因为商业的原因，该项目已经停止开发。现在回过头来看，类似复用 GraphicBuffer 类的方式，会有很大的可移植的问题。因为 Android 每次大的升级，Android Framework 都会有较大的改动，原来的方法就消失不见了，取而代之的是重新设计的新的方法。这是因为 Android 保证的是上下两层的兼容性。对上，保证的是 JAVA 层的兼容性，因为它们面对的是现有的应用程序。对下，保证的是 Android HAL 的兼容性，因为它们面对的是厂商现有的实现。而中间的 Android Framework，功能和性能是优先的，兼容性不是优先考虑的问题。
+
+但是不管怎么样，这种技术路线可以带来工作量小，可靠性高的好处。不过有一点值得注意，采用这种技术路线可能会带来法律问题。这个问题不在这里讨论。
 
 # 小结
 
 * 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主要的使用者。
-* 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类实现帧缓冲设备(framebuffer_device_t)接口。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 合成操作的核心。
+* 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类管理帧缓冲(Framebuffer)设备。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 合成操作的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
 * 依靠底层提供的原子级的 Fence 接口，Android 图形系统采用并实现了显式同步机制。
-
 
 # 参考文件
 1. [Android's Graphics Buffer Management System (Part I: gralloc)](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)
