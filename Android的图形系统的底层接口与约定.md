@@ -624,7 +624,7 @@ Android OS 是一个极其成功的项目。Google 公司不但凭着高深的�
 Android 系统，不知是有意无意，全部采用了有别于传统 Linux 系统的不同的技术方案。可以说，除了 Linux Kernel 相似之外，其它的地方都不同。这就形成了很高的技术壁垒，让传统 Linux 系统很难复用 Android 系统里的代码模块。
 
 首先碰到的问题有2个：
-1. C run-time library。在传统 Linux 系统里，C run-time library 是有名的 glibc。而在 Android 系统里，则是相对不出名的一个轻量级的 C 库：bionic。这就造成了一个问题，在传统 Linux 系统里的程序，既无法链接 Android 系统里的代码库，也无法直接调用代码库里的函数。让人有看着一个宝山却又无门而入的感觉。
+1. C run-time library。在传统 Linux 系统里，C run-time library 是有名的 glibc。而在 Android 系统里，则是相对不出名的一个轻量级的 C 库：bionic。这就造成了一个问题，在传统 Linux 系统里的程序，既无法链接 Android 系统里的代码库，也无法直接调用代码库里的函数。让人有看着宝山却又无门而入的感觉。
 2. Init scripts。在传统 Linux 系统里，虽然 init 系统有过升级，但教本概念、程序空间的划分、进程间的通讯等等这些技术是相同的。也就是，可以更换多种 init 程序和脚本，但最后启动的图形工作环境是一样的。在最终的图形工作环境里，用户感觉不到差异。而 Android 系统的 init 程序、教本概念、程序空间的划分、进程间的通讯等等这些技术和传统 Linux 系统都不一样。两者就没有交换的可能。
 
 但是，难度再大也挡不住高手的挑战。这两个难题分别被人突破。于是，进一步的问题：分析 Android HAL 的接口与约定，复用 Android HAL 代码，则不但是有趣的事情，也是必要的事情。于是现在出现了两种解决方案：
@@ -644,11 +644,11 @@ Android 系统，不知是有意无意，全部采用了有别于传统 Linux �
 
 对于上述的复用的第一个问题，Mer Project 采用的是 [libhybris](https://github.com/libhybris/libhybris) 技术进行解决。
 
-简单地说，glibc 程序之所以不能链接和调用 bionic 代码库，是因为编译系统里的 "linker & loader" 不一致造成的。这是不可调和的矛盾。但是，在 C 代码库里，有一个 "dlopen()/dlsym()" 动态装载和调用代码库的方式，能不能在 glibc 程序里动态装载 bionic 代码库呢？很遗憾，这个问题还是会回到 "linker & loader" 不一致的问题，造成装载失败。
+简单地说，glibc 程序之所以不能链接和调用 bionic 代码库，是因为编译系统里的 "linker & loader" 不一致造成的。这是不可调和的矛盾。但是，在 C 代码库里，有一个 "dlopen()/dlsym()" 动态装载和调用代码库的方式。能不能在 glibc 程序里动态装载 bionic 代码库呢？很遗憾，这个问题还是会回到 "linker & loader" 不一致的问题，因此造成装载失败。
 
 但是，任何难题总会露有一线生机。用 glibc 版本的 "dlopen()" 不能装载 bionic 代码库，用 bionic 版本的呢？幸运的是，因为 bionic 相当简单，所以 bionic 版本的 "dlopen()" 也相当简单，代码在 "bionic/linker/" 目录里。于是经过一番艰苦的努力，在 glibc 程序里就可以用 bionic 版本的 "dlopen()/dlsym()" 动态装载和调用 bionic 代码库了。
 
-这里不讨论 libhybris 技术，总之，第一个问题解决了。如果要想理解其中的奥秘，需要对 "linker & loader" 有一定的了解，还需要一点想象力，理解代码空间、符号解析、函数指针、C run-time library 的实现与参数的差异等问题。理解 libhybris 技术还是一件蛮有趣的事情，对什么是运行程序这个问题会有更深的理解。
+这里不讨论 libhybris 技术，总之，第一个问题解决了。如果要想理解其中的奥秘，需要对 "linker & loader" 有一定的了解，还需要一点想象力，理解代码空间、符号解析、函数指针、C run-time library 的实现与参数的差异等等问题。理解 libhybris 技术还是一件蛮有趣的事情，对什么是运行程序这个问题会有更深的理解。
 
 第二个问题也比较好解决：就是还是继续保留传统 Linux 系统里的 init 系统和脚本，使用这些脚本启动一些复用 Android HAL 所必须的 service。只要运行环境和参数给对了，这些 service 应该能正常运行。
 
@@ -670,17 +670,17 @@ Android 系统，不知是有意无意，全部采用了有别于传统 Linux �
 
 ## FireFox OS
 
-因为在 glibc 程序里复用 Android HAL 首先会碰到两个问题。解决起来，不但费时费力，还会有可靠性问题。于是 FireFox OS 采用了另外的方案：就是将自己移植到 Android 的运行环境里，全部的代码都用 Android 的编译器编译一遍。这样，这两个问题就消失了，FireFox OS 也就可以直接调用 Android HAL 的接口了。
+因为在 glibc 程序里复用 Android HAL 首先会碰到那两个问题。解决起来，不但费时费力，还会有可靠性问题。于是 FireFox OS 采用了另外的方案：就是将自己移植到 Android 的运行环境里，全部的代码都用 Android 的编译器编译一遍。这样，那两个问题就消失了，FireFox OS 也就可以直接调用 Android HAL 的接口了。
 
 FireFox OS 之所以能这么做，是因为：
 1. FireFox Browser 原本就可以运行在很多不同的差异很大的 OS 里。于是 FireFox 本身的代码可移植性就很好，交叉编译脚本也很完善。
 2. 为了做到上面一点，FireFox 差不多就是自包含的系统，例如有自己的图形系统和输入系统，只需要实现一个相对薄层的移植层，就可以运行在新的环境里。也就是，FireFox 离一个独立的 OS 已经很接近了。
 
-其实，将大型软件系统移植到 也是Android 的运行环境里，是很普遍的事情。例如大型的视频系统，Kodi / VLC / Gstreamer，都有 Android 版本。只是这些程序是要想让自己成为一个合格的 Android 程序，所以是尽量调用 Android 高层的接口。而 FireFox OS 是要抛开 Android 高层，只留下 Android Framework / C++ 层以及下面的 Android HAL，然后自己做 OS。
+其实，将大型软件系统移植到 也是Android 的运行环境里，是很普遍的事情。例如大型的视频系统，Kodi / VLC / Gstreamer，都有 Android 版本。只是这些程序是想让自己成为一个合格的 Android 程序，所以是尽量调用 Android 高层的接口。而 FireFox OS 是要抛开 Android 高层，只留下 Android Framework / C++ 层以及下面的 Android HAL，然后自己做 OS。
 
 FireFox OS 复用 Android 代码库，也有自己的特色，就是尽可能复用 Android Framework / C++ 层的接口。例如，FireFox OS 复用的是 GraphicBuffer 类来使用 ANativeWindowBuffer 接口(interface)，而不是从 gralloc module 上面重新实现。这样可以减少工作量，也有利于提高可靠性。但是，他们为了不在 FireFox OS 的 C++ 代码里引入 Android C++ namespace，也采用了 C 语言级别的 hack 方式去调用 GraphicBuffer 类的代码。该方式相当的野蛮粗暴，也影响了可移植性。
 
-接着，他们再实现自己的 ANativeWindow 接口(interface)和背后的 BufferQueue，这是因为他们有他们自己的图形系统和跨进程协作方式。这正是因为这点，他们也遇到了麻烦。因为他们在进程里使用了多个 Texture ID 及其绑定的 EGLImage，这样可以并发渲染图形。但是因为 GLES 没有直接从 Texture ID 中解除绑定 EGLImage 的接口，从而也影响了并发的效率。
+接着，他们再实现自己的 ANativeWindow 接口(interface)以及背后的 BufferQueue，这是因为他们有他们自己的图形系统和跨进程协作方式。也正是因为这点，他们也遇到了麻烦。因为他们在进程中使用了多个 Texture ID 及其绑定的 EGLImage，这样可以并发渲染图形。但是因为 GLES 没有直接从 Texture ID 中解除绑定 EGLImage 的接口，从而也影响了并发的效率。
 
 不管怎么样，FireFox OS 也是已经出产品，并且成功量产的项目。可惜因为商业的原因，该项目已经停止开发。现在回过头来看，类似复用 GraphicBuffer 类的方式，会有很大的可移植的问题。因为 Android 每次大的升级，Android Framework 都会有较大的改动，原来的方法就消失不见了，取而代之的是重新设计的新的方法。这是因为 Android 保证的是上下两层的兼容性。对上，保证的是 JAVA 层的兼容性，因为它们面对的是现有的应用程序。对下，保证的是 Android HAL 的兼容性，因为它们面对的是厂商现有的实现。而中间的 Android Framework，功能和性能是优先的，兼容性不是优先考虑的问题。
 
@@ -688,6 +688,7 @@ FireFox OS 复用 Android 代码库，也有自己的特色，就是尽可能复
 
 # 小结
 
+Android HAL 中和图形系统有关的，有这几方面的知识：
 * 面向 Framework，用 GraphicBuffer 类实现 ANativeWindowBuffer 接口，用 Surface 类实现 ANativeWindow 接口。EGL / OpenGLES 模块是 ANativeWindowBuffer 接口和 ANativeWindow 接口最主要的使用者。
 * 面向 Graphic Server，用 Composer 实现合成器设备(hwc_composer_device_1_t)接口，用 FrameBufferSurface 类管理帧缓冲(Framebuffer)设备。最重要的，硬件合成器(HWC)是整个显示子系统的硬件抽象，包括显示设备，是所有 Android 合成操作的核心。
 * VSYNC 信号是 Android 图形系统运转的心跳(heartbeat)，或者说是编舞者(Choreographer)。
