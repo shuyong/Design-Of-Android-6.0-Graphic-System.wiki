@@ -60,7 +60,7 @@ Android 本地资源接口(native_handle_t)，声明于 native_handle.h，用于
 
 ### Buffer 的管理 
 
-Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明于 gralloc.h。gralloc 模块就是对 Buffer 资源的管理模块，参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)。该模块也是很通常地分为两个部分：gralloc_module_t(继承自 hw_module_t) / alloc_device_t(继承自 hw_device_t)。后面对 gralloc 模块的表述，是指整体功能，不区分具体哪个类。 
+Buffer 资源(buffer_handle_t)归属于 gralloc(graphics alloc) 模块，声明于 gralloc.h。gralloc 模块就是对 Buffer 资源的管理模块，参见文档[[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)]。该模块也是很通常地分为两个部分：gralloc_module_t(继承自 hw_module_t) / alloc_device_t(继承自 hw_device_t)。后面对 gralloc 模块的表述，是指整体功能，不区分具体哪个类。 
 
 ### 同步机制 
 
@@ -151,13 +151,13 @@ ANativeWindowBuffer 的设计，有5个基本参数：
 
 ### 颜色空间，格式和内存布局(Color Space, Formats and Memory Layout)
 
-这里有几种颜色空间，其中最熟悉的是 YCbCr（图像）和 RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些 RGB 编码例子包括 RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr 编码格式通常采用色度子采样。参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)的说明。
+这里有几种颜色空间，其中最熟悉的是 YCbCr（图像）和 RGB（图形）。在每个颜色空间内，信息可以不同地编码。一些 RGB 编码例子包括 RGB565（16位；红色和蓝色各5位，绿色6位）、RGB888（24位）或ARGB8888（32位；具有α混合通道）。YCbCr 编码格式通常采用色度子采样。参见文档[[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)]的说明。
 
 ### 堆砌(Tiling)
 
 如果片上系统(SoC)的硬件使用访问相邻像素块为主的算法，那么安排图像内存布局，使得相邻像素以线状布局，而不是通常的位置的布局，这可能更有效率。这称为平铺。 
 
-一些图形/图像硬件使用更精细的拼接，例如支持两种拼接大小：一组小拼接可以以某种扫描顺序排列在较大的拼接内。参见文档[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)的说明。
+一些图形/图像硬件使用更精细的拼接，例如支持两种拼接大小：一组小拼接可以以某种扫描顺序排列在较大的拼接内。参见文档[[gralloc](https://www.codeproject.com/Articles/991640/Androids-Graphics-Buffer-Management-System-Part-I)]的说明。
 
 ### 压缩(Compression)
 
@@ -349,7 +349,7 @@ glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, img);
 
 在 Surface 类就设计了三个层次：
 * ANativeWindow 接口是一个 C 语言结构体，里面的成员是函数指针。也就是用 C 语言定义了一个接口(interface)。Surface 类中包含了这个结构体，也就是 Surface 类是 ANativeWindow 接口的一个实现。
-* Surface 类针对是 ANativeWindow 接口里的方法，定义了一批静态方法。类里的静态方法，参数个数和 C 语言定义的一样，C++编译器不会在参数表前添加本身的类指针"this"。Surface 类在初始化时，将这批静态方法的函数地址赋给 ANativeWindow 接口里的函数指针。也就是 Surface 类实现了 ANativeWindow 接口，在 C 语言环境里调用也不会出现问题。在这批静态方法里，就是将传入的结构指针传换成为类指针，接着调用 Surface 类里该功能的具体实现。
+* Surface 类针对是 ANativeWindow 接口里的方法，定义了一批静态方法。类里的静态方法，参数个数和 C 语言定义的一样，C++编译器不会在参数表前添加本身的对象指针"this"。Surface 类在初始化时，将这批静态方法的函数地址赋给 ANativeWindow 接口里的函数指针。也就是 Surface 类实现了 ANativeWindow 接口，在 C 语言环境里调用也不会出现问题。在这批静态方法里，就是将传入的结构指针传换成为类指针，接着调用 Surface 类里该功能的具体实现。
 * Surface 类针对是 ANativeWindow 接口里的方法，定义了一批普通的类方法。在这些方法里，对 ANativeWindow 接口的功能做了具体的实现。上面这批静态方法就是转换和调用到这批普通的类方法里。
 
 经过这样三个层次的设计，ANativeWindow 接口就可以跨越 C/C++ 语言环境被调用到了。GraphicBuffer 类也是用相似的方法实现 ANativeWindowBuffer 接口。
@@ -389,7 +389,7 @@ Hardware Composer 对象则进行另一半的工作。首先是和 SurfaceFlinge
 
 ![Hardware Composer Device](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/hal-design/hwc%20composer%20device%20Class%20Diagram.svg)
 
-在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息参见文档[Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)和[Hardware Composer 2.0](https://blog.linuxplumbersconf.org/2016/ocw//system/presentations/4185/original/LPC%20HWC%202.0%20&%20drm_hwcomposer%20.pdf)。
+在Android 6.0 时，还是 HWComposer 1.1 的接口。这个版本在性能上，在同步约定上还有不完善的地方。在 Android 7.0以后，将使用更新的 HWComposer 2.0。其中接口约定上最大的升级就是栅栏(Fence)从推测性的变为非推测性的。一些简单的讨论见下面。更多的信息参见文档[[Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)]和[[Hardware Composer 2.0](https://blog.linuxplumbersconf.org/2016/ocw//system/presentations/4185/original/LPC%20HWC%202.0%20&%20drm_hwcomposer%20.pdf)]。
 
 ## 数据结构与概念
 
@@ -502,7 +502,7 @@ Framebuffer Device 可以被认为是 HWComposer 1.0。新的 HWComposer 1.1 接
 
 # VSYNC 信号的接口与约定
 
-对于 VSYNC 信号，在文档[VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
+对于 VSYNC 信号，在文档[[VSync信号](http://windrunnerlihuan.com/2017/05/21/VSync%E4%BF%A1%E5%8F%B7/)]中有详细的介绍。其实，现在的硬件抽象已经封装得很高级了，在 Linux OS 层面看到的 VSYNC 信号，已经不是当初 VSYNC 信号的含义了，但术语被保留了下来。一个明显的例子就是 VSYNC 信号到达的时候，软件标注为"case INVALIDATE:"，其实可以理解为显示器向大家广播：屏幕上的内容已经无效了，你们赶快送新内容过来吧:hamburger:。因此，做为 Android 软件的开发人员，只需要记住，见到了 VSYNC 信号，这就表明抽象的显示屏可以用了，于是各路人马齐欢腾:fist:。
 
 实现 VSYNC 的目标很简单：VSYNC 可将某些事件同步到显示设备的刷新周期。应用总是在 VSYNC 边界上开始绘制，而 SurfaceFlinger 总是在 VSYNC 边界上进行合成。这样可以消除卡顿，并提升图形的视觉表现。 
 
@@ -521,7 +521,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 ## 问题的由来
 
-在文档[microconference](https://lwn.net/Articles/569704/)里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它十分重要的讨论。
+在文档[[microconference](https://lwn.net/Articles/569704/)]里介绍了 Android 系统中的关于同步的基础设施的一些背景知识，以及为什么它会被引入，为什么对于 Android 系统它十分重要的讨论。
 
 同步是很重要的，因为它允许在图形和媒体管道里更好地利用并行性。通常你可以认为管道作为在一个系列上摆弄缓冲区的不同设备的集合。每个步骤都要彻底完成当前任务，在它输出缓冲区到下一步骤之前。然而，在许多情况下，在每个步骤中所需要的一些开销工作，不是严格需要有要被处理的数据。所以，在缓冲区仍然在被填充的过程中，你可以尝试并行做这些开销的步骤，例如创建缓冲区给显示器。然而，这需要有一些内部锁机制，可以让一个步骤发出信号到下一个步骤，它实际上已经完成任务的时候。步骤之间的这项协议是“同步契约”。 
 
@@ -533,7 +533,7 @@ LCD 显示器一般的刷新率为 60HZ，也就是大约 16.67ms 产生硬件 V
 
 显式同步的优点包括不同设备上的行为差异较小、对调试的支持更好，并且测试指标更完善。例如，同步框架输出可以轻松指出问题区域和根本原因，而集中于 SurfaceFlinger 的演示时间戳可以显示系统的正常流程中发生事件的时间。 
 
-该通信是通过使用同步栅栏(Fence)来完成的。在请求用于消耗或生产的缓冲区时，必须使用同步栅栏(Fence)。同步框架由三个主要构造块组成：sync_timeline、sync_pt 和 sync_fence。在文档[implement-vsync](https://source.android.com/devices/graphics/implement-vsync)和[Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)中，对此有详细的说明。 
+该通信是通过使用同步栅栏(Fence)来完成的。在请求用于消耗或生产的缓冲区时，必须使用同步栅栏(Fence)。同步框架由三个主要构造块组成：sync_timeline、sync_pt 和 sync_fence。在文档[[implement-vsync](https://source.android.com/devices/graphics/implement-vsync)]和[[Android Sync](https://blog.linuxplumbersconf.org/2014/ocw/system/presentations/2355/original/03%20-%20sync%20&%20dma-fence.pdf)]中，对此有详细的说明。 
 
 同步栅栏(Fence)是 Android 图形系统的关键部分。栅栏(Fence)允许 CPU 工作与并行的 GPU 工作相互独立进行，仅在存在真正的依赖关系时才会阻塞。 
 
