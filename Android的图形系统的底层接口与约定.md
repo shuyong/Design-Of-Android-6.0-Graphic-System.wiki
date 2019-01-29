@@ -407,8 +407,10 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
   - 调用者在每个层(layer)的参数"hwc_layer_t::compositionType"里要求 HWC 采用 GPU 或 2D engine 处理该层。
   - HWC 在返回参数里提示调用者，因为资源的限制，有些层由调用者采用 GPU 处理，有些层由 HWC 采用 2D engine 处理。
 * (*set)() 执行合成操作。
-  - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。显示屏幕上就出现有各种空洞的内容。
-  - HWC 在 (*set)() 里，采用 2D engine 对剩下的层都执行合成操作。实际上就是用剩下的层的内容填补了显示屏幕上的空洞。
+  - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。Framebuffer 上就会有带各种空洞的内容。
+  - HWC 在 (*set)() 里，采用 2D engine 对剩下的层都执行合成操作。实际上就是用剩下的层的内容填补了 Framebuffer 上的空洞。
+
+![graphics_pipeline](https://source.android.com/devices/graphics/images/graphics_pipeline.png)
 
 之所以会有这样的两段操作，是因为：
 * GPU 是通用型的，可以实现各种颜色格式的各种合成算法。而 2D engine 能实现的算法是有限的，通道资源是有限的。
@@ -481,7 +483,7 @@ crop 图
     + 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
     + 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
 * 底层 HWC 底层能处理的 HWC_OVERLAY 层，可以假定其合成结果也存放到 HWC_FRAMEBUFFER_TARGET 层上。
-* 所以，不论是 GLES 路径还是 2D engine 路径，最终的合成结果都会来到 HWC_FRAMEBUFFER_TARGET 层上。所谓的退出栅栏(Retire fence)信号，就是该 HWC_FRAMEBUFFER_TARGET 层显示到屏幕上时发出的信号。
+* 所以，不论是 GLES 路径还是 2D engine 路径，最终的合成结果都会来到 HWC_FRAMEBUFFER_TARGET 层上。所谓的退出栅栏(Retire fence)信号，就是该 HWC_FRAMEBUFFER_TARGET 层显示到屏幕上时，底层 HWC 发出的信号。
 
 ## 同步栅栏(Fence)的应用
 
