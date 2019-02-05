@@ -409,6 +409,7 @@ hwc_composer_device_1 接口(interface)周期性调用的是2个方法：
 * (*set)() 执行合成操作。
   - 调用者在调用 (*set)() 前，先将需要采用 GPU 处理的层都用 GLES 函数执行合成操作。Framebuffer 上就会有带各种空洞的内容。
   - HWC 在 (*set)() 里，采用 2D engine 对剩下的层都执行合成操作。实际上就是用剩下的层的内容填补了 Framebuffer 上的空洞。
+  - 最后由 (*set)() 将 Framebuffer 送到显示设备上显示。
 
 ![graphics_pipeline](https://source.android.com/devices/graphics/images/graphics_pipeline.png)
 
@@ -483,6 +484,7 @@ crop 图
     + 普通的 Surface 可以更改几何尺寸和颜色格式。而 FramebufferSurface 初始化完以后就不可更改。因为显示设备的分辨率和颜色格式不容易更改，而且 Android 目前还没有支持动态分辨率。
     + 普通的 Surface 可以改变 BufferQueue 的大小，缺省是3个 Buffer。而 FramebufferSurface 不可改变 BufferQueue 的大小，缺省是2个 Buffer。
 * 底层 HWC 底层能处理的 HWC_OVERLAY 层，可以假定其合成结果也存放到 HWC_FRAMEBUFFER_TARGET 层上。
+* 所以，合成次序是先用 GPU 合成再用 2D engine 合成。最后由 (*set)() 将 HWC_FRAMEBUFFER_TARGET 层送到显示设备上显示。
 * 所以，不论是 GLES 路径还是 2D engine 路径，最终的合成结果都会来到 HWC_FRAMEBUFFER_TARGET 层上。所谓的退出栅栏(Retire fence)信号，就是该 HWC_FRAMEBUFFER_TARGET 层显示到屏幕上时，底层 HWC 发出的信号。
 
 ## 同步栅栏(Fence)的应用
@@ -625,7 +627,7 @@ Android 系统，不知是有意无意，全部采用了有别于传统 Linux �
 
 首先碰到的问题有2个：
 1. C run-time library。在传统 Linux 系统里，C run-time library 是有名的 glibc。而在 Android 系统里，则是相对不出名的一个轻量级的 C 库：bionic。这就造成了一个问题，在传统 Linux 系统里的程序，既无法链接 Android 系统里的代码库，也无法直接调用代码库里的函数。让人有看着宝山却又无门而入的感觉。
-2. Init scripts。在传统 Linux 系统里，虽然 init 系统有过升级，但教本概念、程序空间的划分、进程间的通讯等等这些技术是相同的。也就是，可以更换多种 init 程序和脚本，但最后启动的图形工作环境是一样的。在最终的图形工作环境里，用户感觉不到差异。而 Android 系统的 init 程序、教本概念、程序空间的划分、进程间的通讯等等这些技术和传统 Linux 系统都不一样。两者就没有交换的可能。
+2. Init scripts。在传统 Linux 系统里，虽然 init 系统有过升级，但脚本概念、程序空间的划分、进程间的通讯等等这些技术是相同的。也就是，可以更换多种 init 程序和脚本，但最后启动的图形工作环境是一样的。在最终的图形工作环境里，用户感觉不到差异。而 Android 系统的 init 程序、脚本概念、程序空间的划分、进程间的通讯等等这些技术和传统 Linux 系统都不一样。两者就没有交换的可能。
 
 但是，难度再大也挡不住高手的挑战。这两个难题分别被人突破。于是，进一步的问题：分析 Android HAL 的接口与约定，复用 Android HAL 代码，则不但是有趣的事情，也是必要的事情。于是现在出现了两种解决方案：
 1. [Mer Project](http://www.merproject.org/)
