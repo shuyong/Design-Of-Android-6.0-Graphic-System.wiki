@@ -12,26 +12,78 @@ Surface 可生成一个通常由 SurfaceFlinger 使用的缓冲区队列。当�
 
 SurfaceFlinger 的作用是接受来自多个来源的数据缓冲区，对它们进行合成，然后发送到显示设备。 
 
-# BufferQueue的设计
+# BufferQueue 的设计
 
-BufferQueue 类是 Android 中所有图形处理操作的核心。它的作用很简单：将生成图形数据缓冲区的一方（生产方）连接到接受数据以进行显示或进一步处理的一方（消耗方）。几乎所有在系统中移动图形数据缓冲区的内容都依赖于 BufferQueue。 
+## 基本的设计思想
 
-gralloc 内存分配器会进行缓冲区分配，并通过供应商特定的 HAL 接口来实现。 
+BufferQueue 类是 Android 中所有图形处理操作的核心。它的作用很简单：将生成图形数据缓冲区的一方（生产方）连接到接受数据以进行显示或进一步处理的一方（消费方）。几乎所有在系统中移动图形数据缓冲区的内容都依赖于 BufferQueue。 
 
-BufferQueue 生产方和消耗方 
-
-基本用法很简单：生产方请求一个可用的缓冲区 (dequeueBuffer())，并指定一组特性，包括宽度、高度、像素格式和用法标记。生产方填充缓冲区并将其返回到队列 (queueBuffer())。随后，消耗方获取该缓冲区 (acquireBuffer()) 并使用该缓冲区的内容。当消耗方操作完毕后，将该缓冲区返回到队列 (releaseBuffer())。 
+BufferQueue 连接着生产方和消费方。因此基本用法很简单：生产方请求一个可用的缓冲区 (dequeueBuffer())，并指定一组特性，包括宽度、高度、像素格式和用法标记。生产方填充缓冲区并将其返回到队列 (queueBuffer())，并且向 IConsumerListener 发送 onFrameAvailable() 消息。随后，消耗方获取该缓冲区 (acquireBuffer()) 并使用该缓冲区的内容。当消耗方操作完毕后，将该缓冲区返回到队列 (releaseBuffer())。 
 
 最新的 Android 设备支持“同步框架”，这使得系统能够在与可以异步处理图形数据的硬件组件结合使用时提高工作效率。例如，生产方可以提交一系列 OpenGL ES 绘制命令，然后在渲染完成之前将输出缓冲区加入队列。该缓冲区伴有一个栅栏，当内容准备就绪时，栅栏会发出信号。当该缓冲区返回到空闲列表时，会伴有第二个栅栏，因此消耗方可以在内容仍在使用期间释放该缓冲区。该方法缩短了缓冲区通过系统时的延迟时间，并提高了吞吐量。 
 
 用于显示 Surface 的 BufferQueue 通常配置为三重缓冲；但按需分配缓冲区。因此，如果生产方足够缓慢地生成缓冲区 - 也许是以 30fps 的速度在 60fps 的显示屏上播放动画 - 队列中可能只有两个分配的缓冲区。这有助于最小化内存消耗。 
 
+## 从 GraphicBuffer 的应用看 BufferQueue 的设计
 
+gralloc 内存分配器会为 GraphicBuffer 进行缓冲区分配，并通过供应商特定的 HAL 接口来实现。在底层，gralloc 模块分成2个功能模块：
+* gralloc_module_t
+  - registerBuffer()
+  - unregisterBuffer()
+  - lock()
+  - unlock()
+* alloc_device_t
+  - alloc()
+  - free()
+
+对应的上层封装就是：
+* GraphicBufferMapper
+* GraphicBufferAllocator
+
+对于本地申请的 GraphicBuffer，主要用于生成 EGLImage，并绑定到某个 Texture ID 上。
+
+![GraphicBuffer - native](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Graphic%20Buffer%20Alloc%20Component%20Diagram%20-%20native.svg)
  
+考虑到跨进程的 Client / Server 应用模式，android 提供了一个 IGraphicBufferAlloc 接口：
 
-# Surface & GraphicBuffer的设计
+![GraphicBuffer - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Graphic%20Buffer%20Alloc%20Component%20Diagram%20-%20Client-Server.svg)
 
-# VSYNC模块的设计
+但是上图的应用方式有一个问题：如果客户端改变了 GraphicBuffer 的属性(width / height / format)，服务端无法自动感知，因此管理起来就很麻烦。因此在 android 代码里没有跨进程方式的 IGraphicBufferAlloc 接口的应用。而是为了便于管理，提供给 Surface 使用的 GraphicBuffer，都集中到 BufferQueue 中进行统一申请和管理。
+
+![Buffer Queue - Graphic Buffer Alloc](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Graphic%20Buffer%20Alloc.svg)
+
+
+![Buffer Queue - Create](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Create.svg)
+
+![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
+
+## Listener 消息的流动
+
+![ConsumerListener Component](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/ConsumerListener%20Component%20Diagram.svg)
+
+```C++
+onFrameAvailable()
+00) BufferQueueProducer::queueBuffer()
+  01) IConsumerListener::onFrameAvailable() == BnConsumerListener::onFrameAvailable() == BufferQueue::ProxyConsumerListener::onFrameAvailable()
+    02) ConsumerListener::onFrameAvailable() == ConsumerBase::onFrameAvailable() 
+      03) ConsumerBase::FrameAvailableListener::onFrameAvailable() == SurfaceFlingerConsumer::ContentsChangedListener::onFrameAvailable() == Layer::onFrameAvailable()
+        04) Vector<BufferItem> mQueueItems;
+        04) mQueueItems.push_back(item);
+        04) SurfaceFlinger::signalLayerUpdate()
+          05) // sends INVALIDATE message at next VSYNC
+          05) MessageQueue::invalidate()
+            06) IDisplayEventConnection::requestNextVsync() == BnDisplayEventConnection::requestNextVsync() == EventThread::Connection::requestNextVsync()
+              07) EventThread::requestNextVsync()
+                08) Condition::broadcast()
+
+00) EventThread::threadLoop()
+  01) EventThread::waitForEvent()
+  01) Connection::postEvent()
+```
+
+![ConsumerListener Sequence](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/ConsumerListener%20Sequence%20Diagram.svg)
+
+# VSYNC 模块的设计
 
 设备显示会按一定速率刷新，在手机和平板电脑上通常为每秒 60 帧。如果显示内容在刷新期间更新，则会出现撕裂现象；因此，请务必只在周期之间更新内容。在可以安全更新内容时，系统便会收到来自显示设备的信号。由于历史原因，我们将该信号称为 VSYNC 信号。 
 
@@ -588,6 +640,8 @@ Surface Client / Server Component Diagram
 * ISurfaceComposer
 * IDisplayEventConnection
 
+![Surface - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Surface%20Component%20Diagram%20-%20Client-Server.svg)
+
 BufferQueue Component Diagram
 * IGraphicBufferProducer
 * IGraphicBufferConsumer
@@ -629,6 +683,5 @@ from Surface to FramebufferSurface Component Diagram???
 1. [BufferQueue and gralloc](https://source.android.com/devices/graphics/arch-bq-gralloc)
 1. [Implementing the Hardware Composer HAL](https://source.android.com/devices/graphics/implement-hwc)
 1. [Implementing VSYNC](https://source.android.com/devices/graphics/implement-vsync)
-1. [Android's Graphics Buffer Management System (Part II: BufferQueue)](https://www.codeproject.com/Articles/990983/Androids-Graphics-Buffer-Management-System-Part-II)
 1. [Android SurfaceFlinger 学习之路(五)----VSync 工作原理](http://windrunnerlihuan.com/2017/05/25/Android-SurfaceFlinger-%E5%AD%A6%E4%B9%A0%E4%B9%8B%E8%B7%AF-%E4%BA%94-VSync-%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86/)
 
