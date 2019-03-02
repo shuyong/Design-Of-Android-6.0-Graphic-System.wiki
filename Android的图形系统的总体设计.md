@@ -57,6 +57,30 @@ gralloc 内存分配器会为 GraphicBuffer 进行缓冲区分配，并通过供
 
 ![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
 
+## BufferQueue 的工作原理
+
+假设
+
+![BufferQueue-00](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-00.svg)
+
+第1个瞬间
+
+![BufferQueue-01](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-01.svg)
+
+第2个瞬间
+
+![BufferQueue-02](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-02.svg)
+
+第3个瞬间
+
+![BufferQueue-03](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-03.svg)
+
+第4个瞬间
+
+![BufferQueue-04](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-04.svg)
+
+
+
 ## Listener 消息的流动
 
 ![ConsumerListener Component](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/ConsumerListener%20Component%20Diagram.svg)
