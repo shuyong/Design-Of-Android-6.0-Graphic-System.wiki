@@ -56,11 +56,11 @@ BufferQueue 连接着生产方和消费方。因此基本用法很简单：生�
 
 ![Buffer Queue - Graphic Buffer Alloc](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Graphic%20Buffer%20Alloc.svg)
 
-相对应的，服务端软件 GraphicBuffer 的使用，是通过 IGraphicBufferConsumer 接口与 BufferQueue 交互实现的。因此，从以 BufferQueue 中心的协作图来看，BufferQueue 是一种很对称的设计，既包括了Producer-Consumer设计模式，也包括了Observer设计模式。
+相对应的，服务端软件 GraphicBuffer 的使用，是通过 IGraphicBufferConsumer 接口与 BufferQueue 交互实现的。因此，从以 BufferQueue 为中心的协作图来看，BufferQueue 是一种很对称的设计，这既包括了Producer-Consumer设计模式，也包括了Observer设计模式。
 
 ## BufferQueue 的系统设计
 
-以 BufferQueue 为中心的缓冲区系统是有且是闭环的。所谓有界，就是指 Buffer Pool 里的 GraphicBuffer 个数是有限的。有限的个数会制约生产和消费的数率。所谓闭环，就是指在闭环路径中，存在从消费者返回到生产者的缓冲区路径。 
+以 BufferQueue 为中心的缓冲区系统是有界且是闭环的。所谓有界，就是指 Buffer Pool 里的 GraphicBuffer 个数是有限的。有限的个数会制约生产和消费的速率。所谓闭环，就是指在闭环路径中，存在从消费者返回到生产者的缓冲区路径。 
 
 类 BufferQueue 有一个静态的工厂方法，BufferQueue::createBufferQueue，用于创建 BufferQueue 实例。这里应用了工厂设计模式。
 
@@ -82,7 +82,7 @@ BufferQueue 连接着生产方和消费方。因此基本用法很简单：生�
 
 BufferQueueProducer 是 IGraphicBufferProducer 后面做粗活的类。BufferQueueProducer 与 BufferQueueCore 保持密切关系，并直接访问其成员变量，包括互斥体、条件和其他重要成员（例如其指向 IGraphicBufferAlloc 的指针）。就我个人而言，我不喜欢这个实现——它既混乱又脆弱。 
 
-当 BufferQueue 被生产者使用 dequeueBuffer 请求提供一个空白缓冲区时，它试图从 BufferQueueCore 那里获取一个缓冲区。BufferQueueCore 维护着一组缓冲区及其状态（DEQUEUED、QUEUED、ACQUIRED、FREE）。如果在缓冲区数组中找到空闲槽，但是这个槽不包含缓冲区，或者如果生产者被明确地要求重新分配缓冲区，那么 BufferQueueProducer 使用 BufferQueueCore 的方法来分配新的缓冲区。 
+当 BufferQueue 被生产者使用 dequeueBuffer 请求提供一个空白缓冲区时，它试图从 BufferQueueCore 那里获取一个缓冲区。BufferQueueCore 维护着一组缓冲区及其状态（DEQUEUED、QUEUED、ACQUIRED、FREE）。如果在缓冲区数组中找到空闲槽(Free Slot)，但是这个槽不包含缓冲区，或者如果生产者被明确地要求重新分配缓冲区，那么 BufferQueueProducer 使用 BufferQueueCore 的方法来分配新的缓冲区。 
 
 下图是在 BufferQueue 中申请 GraphicBuffer 的序列图。 
 ![BufferQueue - allocator](https://4.bp.blogspot.com/-r1cOrB9Tpwo/VTKy6JAmfuI/AAAAAAAATFo/NggW0ocLRU4/s1600/gfx-allocator_flow.png)
@@ -98,7 +98,7 @@ BufferQueueProducer 是 IGraphicBufferProducer 后面做粗活的类。BufferQue
 
 ## 从全局看 BufferQueue 的设计
 
-BufferQueue 是 Android 图形系统的核心之一。我们将从全局视角看更详细一些的 BufferQueue 相关的协作图。
+BufferQueue 是 Android 图形系统的核心之一。我们将从全局视角看更详细一些的 BufferQueue 相关的设计思路。
 
 下图是创建 BufferQueue 以及 GraphicBuffer 时所涉及的接口和类的协作图。
 
@@ -158,7 +158,7 @@ onFrameAvailable()
 * 最终是在消费端对应 Surface 的类 Layer 收到了经过2次跳转的 onFrameAvailable() 消息。
 * 类 Layer 记录下新帧编号，并向 SurfaceFlinger 发送 requestNextVsync() 消息，请求 SurfaceFlinger 在下一个 VSYNC 信号到达时合成新帧并显示。然后返回。
 * 当下一个 VSYNC 信号到达时，SurfaceFlinger 通过 SurfaceFlingerConsumer 调用 IGraphicBufferConsumer::acquireBuffer() 方法获得新帧，与其它 Layer 的新帧一起合成并显示出去。
-* 上两步是异步执行的。也就是，生产端的新帧的产生，不会被立即消费，而是被立即记录下来。消费端的合成与显示，由 VSYNC 信号所驱动。当然，两者如何能协调速率，则界面显示就更顺滑。这就是 Choreographer 项目要解决的问题。
+* 上两步是异步执行的。也就是，生产端的新帧的产生，不会被立即消费，而是被立即记录下来。消费端的合成与显示，由 VSYNC 信号所驱动。当然，两者如果能协调速率，则界面显示就更顺滑。这就是 Choreographer 项目要解决的问题。
 
 ## BufferQueue 的工作原理
 
@@ -172,16 +172,16 @@ BufferQueue 只存在于服务端。具体的 Buffer Pool，由 BufferQueueCore:
 
 客户端的 Surface 通过 IGraphicBufferProducer 接口操控 BufferQueue。但它也同样有一个指针 Surface::mSlots，保存 BufferQueue 里面 GraphicBuffer 的状态：NULL or ALLOC。
  
-BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过一个具体的例子进行说明。
+BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过一个具体的例子来进行说明。
 
 ### 假设
 
 假设有一个 BufferQueue 实例：
-* mDefaultMaxBufferCount: 原本为4个，生产端刚刚扩充为8个。原本的生产负荷很重，所以从 Surface::mSlots 角度看，[00# ~ 03#].state = ALLOC，新扩展的 [00# ~ 03#].state = NULL。
-* mQueue: [00#, 01#]，state = QUEUED，size = 2。注意：如果生产端为 EGL，则只允许保存一个新帧。这也许是为了严格保证 FIFO 的特性吧。这里按照一般情况讨论。
+* mDefaultMaxBufferCount: 原本为4个，生产端刚刚扩充为8个。原本的生产负荷很重，所以从 Surface::mSlots 角度看，[00# ~ 03#].state = ALLOC，新扩展的 [04# ~ 07#].state = NULL。
+* mQueue: [00#, 01#]，state = QUEUED，size = 2。注意：如果生产端为 EGL 模块，则只允许保存一个新帧。这也许是为了严格保证 FIFO 的特性吧。这里按照一般情况讨论。
 * mFreeBuffers: [03#]，state = FREE，size = 1。
 * mFreeSlots: [04#, 05#, 06#, 07#]，state = FREE，size = 4。
-* 生产端刚刚调用 dequeueBuffer(): [02#]，state = DEQUEUED。
+* 生产端刚刚调用过 dequeueBuffer(): [02#]，state = DEQUEUED。
 
 ![BufferQueue-00](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-00.svg)
 
@@ -195,7 +195,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 
 ![BufferQueue-01](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-01.svg)
 
-所以 BufferQueue 最后的状态是：
+所以 BufferQueue 此时的状态是：
 * mQueue: [01#, 02#]，state = QUEUED，size = 2。
 * mFreeBuffers: empty，size = 0。
 * mFreeSlots: [04#, 05#, 06#, 07#]，state = FREE，size = 4。
@@ -214,7 +214,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 
 ![BufferQueue-02](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-02.svg)
 
-所以 BufferQueue 最后的状态是：
+所以 BufferQueue 此时的状态是：
 * mQueue: [01#, 02#, 03#]，state = QUEUED，size = 3。
 * mFreeBuffers: empty，size = 0。
 * mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
@@ -229,7 +229,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 
 ![BufferQueue-03](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-03.svg)
 
-所以 BufferQueue 最后的状态是：
+所以 BufferQueue 此时的状态是：
 * mQueue: [02#, 03#]，state = QUEUED，size = 2。
 * mFreeBuffers: [00#]，size = 1。
 * mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
@@ -246,7 +246,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 
 ![BufferQueue-04](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-04.svg)
 
-所以 BufferQueue 最后的状态是：
+所以 BufferQueue 此时的状态是：
 * mQueue: [03#, 04#]，state = QUEUED，size = 2。
 * mFreeBuffers: [01#]，size = 1。
 * mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
@@ -265,7 +265,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
   - Triple-Buffer 模式有一个缺点：新帧需要多一个 VSYNC 周期才能显示出去，所以显示延时会变大。当过一段时间，消费速率与生产速率相当以后，根据最小编号选取的算法，BufferQueue 又会变成 Double-Buffer 模式，减少显示延时。
 * 对于生产端，软件可以连续多次调用 IGraphicBufferProducer::dequeueBuffer()，获得多个 GraphicBuffer 进行并行图像处理，然后随机调用 IGraphicBufferProducer::queueBuffer() 将 GraphicBuffer 送回 BufferQueue中。
   - 这种应用特例在 Camera 软件中会应用到。例如连拍功能，先取出多个 GraphicBuffer 保存原始图像后，在后台进行并行图像处理。最后，完成处理的次序不一定是原来的顺序。
-  - BufferQueue 需要处理这种情况，将 GraphicBuffer Slot 重新排序，并在恰当的时机发送 onFrameAvailable() 消息。
+  - BufferQueue 需要处理这种情况，将送回来的 GraphicBuffer 按照编号重新排序，并在恰当的时机发送 onFrameAvailable() 消息。
 * 对于消费端，对于 Frame，要严格保证 FIFO 的顺序。
 * 对于消费端，要处理 Frame 超时等异常情况。这在视频播放中会遇到。及时抛弃超时的 Frame，可以减轻系统的负荷。
 
