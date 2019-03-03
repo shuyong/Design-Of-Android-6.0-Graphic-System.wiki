@@ -91,7 +91,7 @@ BufferQueueProducer 是 IGraphicBufferProducer 后面做粗活的类。BufferQue
 
 类 BufferQueueCore 不直接存储 GraphicBuffer —— 它使用类 BufferItem，其中包含指向 GraphicBuffer 实例的指针，包含有各种其他元数据。 
 
-异步通知接口 IConsumerListener 和 IProducerListener 用于向侦听器报警事件，例如缓冲区已准备好可以消费（IConsumerListener::onFrameAvailable）或一个空缓冲区已可用（IProducerListener::onBufferReleased）。这些回调接口也使用Binder，并且可以跨越进程边界。 
+异步通知接口 IConsumerListener 和 IProducerListener 用于向侦听器报警事件，例如缓冲区已准备好可以消费（IConsumerListener::onFrameAvailable）或一个空缓冲区已可用（IProducerListener::onBufferReleased）。这些回调接口也使用 Binder，所以可以跨越进程边界。 
 
 下图是文档[[BufferQueue](https://www.codeproject.com/Articles/990983/Androids-Graphics-Buffer-Management-System-Part-II)]给出的类 BufferQueueCore 的协作图。
 ![](https://1.bp.blogspot.com/-xr2slfzKBXM/VTKn0NLp38I/AAAAAAAATFA/MXN3G59cs2U/s1600/gfx-buffer_queue_classes.png)
@@ -122,7 +122,7 @@ BufferQueue 是 Android 图形系统的核心之一。我们将从全局视角�
 
 ## Listener 消息的流动
 
-在 BufferQueue 的设计中，Observer 设计模式是对称的：IProducerListener & IConsumerListener。但在实际应用中，并没有使用IProducerListener 接口。消费端侦听 IConsumerListener 消息是为了能及时消费 Frame。而消费端有其它更好的方法影响生产端的生产速率。一是在有限和闭环的模型中，当消费速率跟不上生产速率，Buffer Pool 中的 Free Buffer 为空，自然就阻塞了生产。而是 Android 图形系统的显示(消费)，由 VSYNC 信号所驱动。VSYNC 信号由 IDisplayEventConnection 接口传递回应用上层，由应用上层控制生产速率，这样更合理一些。这就是 Choreographer 项目的目标。
+在 BufferQueue 的设计中，Observer 设计模式是对称的：IProducerListener & IConsumerListener。但在实际应用中，并没有使用IProducerListener 接口。消费端侦听 IConsumerListener 消息是为了能及时消费 Frame。而消费端有其它更好的方法影响生产端的生产速率。一是在有限和闭环的模型中，当消费速率跟不上生产速率，Buffer Pool 中的 Free Buffer 为空，自然就阻塞了生产。二是 Android 图形系统的显示(消费)，由 VSYNC 信号所驱动。VSYNC 信号由 IDisplayEventConnection 接口传递回应用上层，由应用上层控制生产速率，这样更合理一些。这就是 Choreographer 项目要解决的问题。
 
 所以下面我们主要分析 IConsumerListener::onFrameAvailable() 的传输路径。下图是相关的协作图。当客户端调用 IGraphicBufferProducer::queueBuffer() 将包含内容的 Frame 放回 Buffer Pool 时，最终调用了服务端的 IGraphicBufferProducer 接口的实现类 BufferQueueProducer，由此开始了 onFrameAvailable() 消息的旅行。
 
@@ -152,32 +152,128 @@ onFrameAvailable()
 下图是相关调用的序列图：
 ![ConsumerListener Sequence](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/ConsumerListener%20Sequence%20Diagram.svg)
 
+从上面的一系列图可知关于 GraphicBuffer 的 Producer-Consumer 模式的工作流程如下：
+* 当生产端的 Surface 调用 IGraphicBufferProducer::queueBuffer() 时，意味着有新帧产生。
+* BufferQueueProducer::queueBuffer() 会发送 IConsumerListener::onFrameAvailable() 出来。
+* 最终是在消费端对应 Surface 的类 Layer 收到了经过2次跳转的 onFrameAvailable() 消息。
+* 类 Layer 记录下新帧编号，并向 SurfaceFlinger 发送 requestNextVsync() 消息，请求 SurfaceFlinger 在下一个 VSYNC 信号到达时合成新帧并显示。然后返回。
+* 当下一个 VSYNC 信号到达时，SurfaceFlinger 通过 SurfaceFlingerConsumer 调用 IGraphicBufferConsumer::acquireBuffer() 方法获得新帧，与其它 Layer 的新帧一起合成并显示出去。
+* 上两步是异步执行的。也就是，生产端的新帧的产生，不会被立即消费，而是被立即记录下来。消费端的合成与显示，由 VSYNC 信号所驱动。当然，两者如何能协调速率，则界面显示就更顺滑。这就是 Choreographer 项目要解决的问题。
+
 ## BufferQueue 的工作原理
 
-假设
+BufferQueue 的实现，采用不少技巧。
+
+BufferQueue 只存在于服务端。具体的 Buffer Pool，由 BufferQueueCore::mSlots 指向和管理。另外有几个成员协作管理：
+* mDefaultMaxBufferCount: 本 BufferQueue 实例中能管理多少个 GraphicBuffer。
+* mQueue: 保存新帧的向量，state = QUEUED。
+* mFreeBuffers: 保存 Free Buffer 的向量，state = FREE。
+* mFreeSlots: 保存 Free Slot 的向量，state = FREE。和上一个成员不同的地方在于 Free Slot 中没有申请 GraphicBuffer。
+
+客户端的 Surface 通过 IGraphicBufferProducer 接口操控 BufferQueue。但它也同样有一个指针 Surface::mSlots，保存 BufferQueue 里面 GraphicBuffer 的状态：NULL or ALLOC。
+ 
+BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过一个具体的例子进行说明。
+
+### 假设
+
+假设有一个 BufferQueue 实例：
+* mDefaultMaxBufferCount: 原本为4个，生产端刚刚扩充为8个。原本的生产负荷很重，所以从 Surface::mSlots 角度看，[00# ~ 03#].state = ALLOC，新扩展的 [00# ~ 03#].state = NULL。
+* mQueue: [00#, 01#]，state = QUEUED，size = 2。注意：如果生产端为 EGL，则只允许保存一个新帧。这也许是为了严格保证 FIFO 的特性吧。这里按照一般情况讨论。
+* mFreeBuffers: [03#]，state = FREE，size = 1。
+* mFreeSlots: [04#, 05#, 06#, 07#]，state = FREE，size = 4。
+* 生产端刚刚调用 dequeueBuffer(): [02#]，state = DEQUEUED。
 
 ![BufferQueue-00](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-00.svg)
 
-第1个瞬间
+### 第1个使用瞬间
+
+在这个时间片里：
+* 生产端调用 queueBuffer()，跨进程调用 IGraphicBufferProducer::queueBuffer()，[02#]，state = QUEUED。
+* 接着生产端调用 dequeueBuffer()，跨进程调用 IGraphicBufferProducer::dequeueBuffer()。
+  - 从 mFreeBuffers 中最小的编号选取：[03#]，state = DEQUEUED。
+* 消费端收到 onFrameAvailable() 消息，在下一个 VSYNC 信号到达时调用 IGraphicBufferConsumer::acquireBuffer()，按照 FIFO 要求，[00#]，state = ACQUIRED。
 
 ![BufferQueue-01](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-01.svg)
 
-第2个瞬间
+所以 BufferQueue 最后的状态是：
+* mQueue: [01#, 02#]，state = QUEUED，size = 2。
+* mFreeBuffers: empty，size = 0。
+* mFreeSlots: [04#, 05#, 06#, 07#]，state = FREE，size = 4。
+* [03#], state = DEQUEUED。
+* [00#]，state = ACQUIRED。
+
+### 第2个使用瞬间
+
+在这个时间片里：
+* 生产端调用 queueBuffer()，跨进程调用 IGraphicBufferProducer::queueBuffer()，[03#]，state = QUEUED。
+* 接着生产端调用 dequeueBuffer()，跨进程调用 IGraphicBufferProducer::dequeueBuffer()。
+  - 从 mFreeBuffers 中最小的编号选取。因为 mFreeBuffers: empty，失败，进入下一个选择。
+  - 从 mFreeSlots 中最小的编号选取。接着服务端调用 IGraphicBufferProducer::requestBuffer() 申请 GraphicBuffer，并同步回生产端。
+  - Surface::mSlots[04#]，state = ALLOC。
+  - BufferQueueCore::mSlots[04#]，state = DEQUEUED。
 
 ![BufferQueue-02](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-02.svg)
 
-第3个瞬间
+所以 BufferQueue 最后的状态是：
+* mQueue: [01#, 02#, 03#]，state = QUEUED，size = 3。
+* mFreeBuffers: empty，size = 0。
+* mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
+* [04#], state = DEQUEUED。
+* [00#]，state = ACQUIRED。
+
+### 第3个使用瞬间
+
+在这个时间片里：
+* 消费端完成合成任务的提交，调用 IGraphicBufferConsumer::releaseBuffer()，[00#]，state = FREE。
+* 消费端收到 onFrameAvailable() 消息，在下一个 VSYNC 信号到达时调用 IGraphicBufferConsumer::acquireBuffer()，按照 FIFO 要求，[01#]，state = ACQUIRED。
 
 ![BufferQueue-03](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-03.svg)
 
-第4个瞬间
+所以 BufferQueue 最后的状态是：
+* mQueue: [02#, 03#]，state = QUEUED，size = 2。
+* mFreeBuffers: [00#]，size = 1。
+* mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
+* [04#], state = DEQUEUED。
+* [01#]，state = ACQUIRED。
+
+### 第4个使用瞬间
+
+* 生产端调用 queueBuffer()，跨进程调用 IGraphicBufferProducer::queueBuffer()，[04#]，state = QUEUED。
+* 接着生产端调用 dequeueBuffer()，跨进程调用 IGraphicBufferProducer::dequeueBuffer()。
+  - 从 mFreeBuffers 中最小的编号选取：[00#]，state = DEQUEUED。
+* 消费端完成合成任务的提交，调用 IGraphicBufferConsumer::releaseBuffer()，[01#]，state = FREE。
+* 消费端收到 onFrameAvailable() 消息，在下一个 VSYNC 信号到达时调用 IGraphicBufferConsumer::acquireBuffer()，按照 FIFO 要求，[02#]，state = ACQUIRED。
 
 ![BufferQueue-04](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/BufferQueue-04.svg)
 
-GraphicBuffer 有限状态机
+所以 BufferQueue 最后的状态是：
+* mQueue: [03#, 04#]，state = QUEUED，size = 2。
+* mFreeBuffers: [01#]，size = 1。
+* mFreeSlots: [05#, 06#, 07#]，state = FREE，size = 3。
+* [00#], state = DEQUEUED。
+* [02#]，state = ACQUIRED。
+
+### BufferQueue 实现的特点
+
+所以 BufferQueue 的具体实现，除了完成 Producer-Consumer 模型的功能，还需要实现几个特别的功能：
+* 对于生产端，在 Free Resource Pool 中按照 GraphicBuffer Slot 的最小编号选取。
+  - 这可以使得申请的 GraphicBuffer 的个数最小。
+  - 相应的，也使得已申请的 GraphicBuffer 尽快被复用到，使得新帧可以尽快被显示出去，延时最小。
+  - 如果消费速率远大于生产速率，则可以变成 Single-Buffer 模式，消耗内存少。
+  - 一般情况下，消费速率与生产速率相当，就变成 Double-Buffer 模式。
+  - 偶尔有性能的波动，消费速率小于生产速率，就变成 Triple-Buffer 模式。用空间换时间，减少生产端的阻塞。
+  - Triple-Buffer 模式有一个缺点：新帧需要多一个 VSYNC 周期才能显示出去，所以显示延时会变大。当过一段时间，消费速率与生产速率相当以后，根据最小编号选取的算法，BufferQueue 又会变成 Double-Buffer 模式，减少显示延时。
+* 对于生产端，软件可以连续多次调用 IGraphicBufferProducer::dequeueBuffer()，获得多个 GraphicBuffer 进行并行图像处理，然后随机调用 IGraphicBufferProducer::queueBuffer() 将 GraphicBuffer 送回 BufferQueue中。
+  - 这种应用特例在 Camera 软件中会应用到。例如连拍功能，先取出多个 GraphicBuffer 保存原始图像后，在后台进行并行图像处理。最后，完成处理的次序不一定是原来的顺序。
+  - BufferQueue 需要处理这种情况，将 GraphicBuffer Slot 重新排序，并在恰当的时机发送 onFrameAvailable() 消息。
+* 对于消费端，对于 Frame，要严格保证 FIFO 的顺序。
+* 对于消费端，要处理 Frame 超时等异常情况。这在视频播放中会遇到。及时抛弃超时的 Frame，可以减轻系统的负荷。
+
+## GraphicBuffer 有限状态机
+
+下图是在 Surface 中所使用的 GraphicBuffer 的对应于生命周期的有限状态机。可以看到，从 Producer-BufferQueue-Consumer 这三者来看，不同的视角(Viewport)有不同的有限状态机。最终就是使得在有限资源有限时间下，新帧能从生产端流动到消费端。
 
 ![GraphicBuffer Statemachine](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Graphic%20Buffer%20Statemachine%20Diagram%20-%20Producer-Queue-Consumer.svg)
-
 
 # VSYNC 模块的设计
 
@@ -346,7 +442,7 @@ Event thread(mEventThread & mSFEventThread):
             06) ::send()
 ```
 
-回到上面的协作图，从类的继承关系看，最终是客户端的DisplayEventReceiver::getEvents()方法收到了"VSYNC-app"或"VSYNC-sf"事件：
+回到上面的协作图，从类的继承关系看，最终是客户端的 DisplayEventReceiver::getEvents() 方法收到了"VSYNC-app"或"VSYNC-sf"事件：
 ```
 Server side
 EventThread::Connection --|> BnDisplayEventConnection --|> IDisplayEventConnection
