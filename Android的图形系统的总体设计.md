@@ -259,7 +259,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 * 对于生产端，在 Free Resource Pool 中按照 GraphicBuffer Slot 的最小编号选取。
   - 这可以使得申请的 GraphicBuffer 的个数最小。
   - 相应的，也使得已申请的 GraphicBuffer 尽快被复用到，使得新帧可以尽快被显示出去，延时最小。
-  - 如果消费速率远大于生产速率，则可以变成 Single-Buffer 模式，消耗内存少。
+  - 如果消费速率远大于生产速率，则可以变成 Single-Buffer 模式，消耗内存最少。
   - 一般情况下，消费速率与生产速率相当，就变成 Double-Buffer 模式。
   - 偶尔有性能的波动，消费速率小于生产速率，就变成 Triple-Buffer 模式。用空间换时间，减少生产端的阻塞。
   - Triple-Buffer 模式有一个缺点：新帧需要多一个 VSYNC 周期才能显示出去，所以显示延时会变大。当过一段时间，消费速率与生产速率相当以后，根据最小编号选取的算法，BufferQueue 又会变成 Double-Buffer 模式，减少显示延时。
@@ -271,7 +271,7 @@ BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过�
 
 ## GraphicBuffer 有限状态机
 
-下图是在 Surface 中所使用的 GraphicBuffer 的对应于生命周期的有限状态机。可以看到，从 Producer-BufferQueue-Consumer 这三者来看，不同的视角(Viewport)有不同的有限状态机。最终就是使得在有限资源有限时间下，新帧能从生产端流动到消费端。
+下图是在 Surface 中所使用的 GraphicBuffer 的对应于生命周期的有限状态机。可以看到，从 Producer-BufferQueue-Consumer 这三者来看，不同的视角(Viewport)有不同的有限状态机。最终就是使得在有限资源有限时间条件下，新帧能从生产端流动到消费端。
 
 ![GraphicBuffer Statemachine](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Graphic%20Buffer%20Statemachine%20Diagram%20-%20Producer-Queue-Consumer.svg)
 
