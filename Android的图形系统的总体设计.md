@@ -867,6 +867,13 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - lock()
   - unlock()
 
+| No. | Interface           | Function | Realized      | Usage                  |
+|:---:|---------------------|----------|---------------|------------------------|
+| 1   | ANativeWindow       |          | Surface       |                        |
+| 2   | ANativeWindowBuffer |          | GraphicBuffer |                        |
+| 3   | alloc_device_t      |          |               | GraphicBufferAllocator |
+| 4   | gralloc_module_t    |          |               | GraphicBufferMapper    |
+
 ### BufferQueue 相关的接口(interface)
 * ConsumerBase
   - SubClass ConsumerListener
