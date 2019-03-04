@@ -869,7 +869,8 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 | No. | Interface           | Function | Realized      | Usage                  |
 |:---:|---------------------|----------|---------------|------------------------|
-| 1   | ANativeWindow       |          | Surface       |                        |
+| 1   | ANativeWindow       |- dequeueBuffer()| Surface       |                        |
+|     |                     |- queueBuffer()  |               |                        |
 | 2   | ANativeWindowBuffer |          | GraphicBuffer |                        |
 | 3   | alloc_device_t      |          |               | GraphicBufferAllocator |
 | 4   | gralloc_module_t    |          |               | GraphicBufferMapper    |
