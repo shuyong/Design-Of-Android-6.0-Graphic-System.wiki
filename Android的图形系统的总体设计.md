@@ -818,11 +818,11 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 从 HAL 到 Framework，Android 系统就是围绕着接口(interface)进行设计与实现。因此弄清楚 HAL & Framework 中的接口(interface)的功能与关系就显得十分重要。
 
-## 接口(interface)列表
+## 接口(Interface)列表与主要功能(Function)
 
-### 跨越进程/线程的接口(interface)
+### 跨越进程/线程的接口(Interface)
 
-相关接口(interface)的定义，位于"frameworks/native/include/gui/"目录。除了 ISensorEventConnection.h & ISensorServer.h 这2个接口没用到，SurfaceFlinger 都有应用到其它接口：
+相关接口(interface)的定义，位于"frameworks/native/include/gui/"目录。除了 ISensorEventConnection & ISensorServer 这2个接口没用到，SurfaceFlinger 都有应用到其它接口：
 * IConsumerListener
 * IDisplayEventConnection
 * IGraphicBufferAlloc
@@ -832,9 +832,30 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 * ISurfaceComposerClient
 * ISurfaceComposer
 
-### 与 GraphicBuffer 相关的接口(interface)
+### 与 Graphic Buffer 相关的接口(interface)
+* ANativeWindow
+* ANativeWindowBuffer
+* alloc_device_t
+* gralloc_module_t
+
+### BufferQueue 相关的接口(interface)
+* ConsumerBase
+* ConsumerListener
+* ContentsChangedListener
+* FrameAvailableListener
+
+
+### VSYNC 相关的接口(interface)
+* EventHandler
+* hwc_procs
 
 ### 与 Display 相关的接口(interface)
+* DisplaySurface
+* HWCLayerInterface
+* HWCLayer
+* RenderEngine
+* hwc_composer_device_1
+* hwc_procs
 
 ## 责任(Responsibility)与关系(Relationship)
 
