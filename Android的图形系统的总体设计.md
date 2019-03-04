@@ -816,7 +816,13 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 # 基于接口(interface)的设计
 
-跨越进程/线程的接口(interface)。"frameworks/native/include/gui/"
+从 HAL 到 Framework，Android 系统就是围绕着接口(interface)进行设计与实现。因此弄清楚 HAL & Framework 中的接口(interface)的功能与关系就显得十分重要。
+
+## 接口(interface)列表
+
+### 跨越进程/线程的接口(interface)
+
+相关接口(interface)的定义，位于"frameworks/native/include/gui/"目录。除了 ISensorEventConnection.h & ISensorServer.h 这2个接口没用到，SurfaceFlinger 都有应用到其它接口：
 * IConsumerListener
 * IDisplayEventConnection
 * IGraphicBufferAlloc
@@ -825,6 +831,12 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 * IProducerListener
 * ISurfaceComposerClient
 * ISurfaceComposer
+
+### 与 GraphicBuffer 相关的接口(interface)
+
+### 与 Display 相关的接口(interface)
+
+## 责任(Responsibility)与关系(Relationship)
 
 Surface Client / Server Component Diagram
 * IGraphicBufferProducer
