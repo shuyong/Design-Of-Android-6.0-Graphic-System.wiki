@@ -822,40 +822,95 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 ### 跨越进程/线程的接口(Interface)
 
-相关接口(interface)的定义，位于"frameworks/native/include/gui/"目录。除了 ISensorEventConnection & ISensorServer 这2个接口没用到，SurfaceFlinger 都有应用到其它接口：
+相关接口(interface)的定义，位于"frameworks/native/include/gui/"目录。除了 ISensorEventConnection & ISensorServer 这2个接口没用到，SurfaceFlinger 都有应用到其它所有接口：
 * IConsumerListener
+  - onFrameAvailable()
+  - onFrameReplaced()
+  - onBuffersReleased()
+  - onSidebandStreamChanged()
 * IDisplayEventConnection
+  - getDataChannel()
+  - setVsyncRate()
+  - requestNextVsync()
 * IGraphicBufferAlloc
+  - createGraphicBuffer()
 * IGraphicBufferConsumer
+  - acquireBuffer()
+  - releaseBuffer()
 * IGraphicBufferProducer
+  - dequeueBuffer()
+  - queueBuffer()
 * IProducerListener
+  - onBufferReleased()
 * ISurfaceComposerClient
+  - createSurface()
+  - destroySurface()
 * ISurfaceComposer
+  - createConnection()
+  - createGraphicBufferAlloc()
+  - createDisplayEventConnection()
+  - createDisplay()
+  - destroyDisplay()
 
 ### 与 Graphic Buffer 相关的接口(interface)
 * ANativeWindow
+  - dequeueBuffer()
+  - queueBuffer()
 * ANativeWindowBuffer
+  - handle : buffer_handle_t
 * alloc_device_t
+  - alloc()
+  - free()
 * gralloc_module_t
+  - registerBuffer()
+  - unregisterBuffer()
+  - lock()
+  - unlock()
 
 ### BufferQueue 相关的接口(interface)
 * ConsumerBase
+  - SubClass ConsumerListener
+  - Create ProxyConsumerListener
+  - Required IGraphicBufferConsumer
+  - Required FrameAvailableListener
 * ConsumerListener
+  - onFrameAvailable()
+  - onFrameReplaced()
+  - onBuffersReleased()
+  - onSidebandStreamChanged()
 * ContentsChangedListener
+  - SubClass FrameAvailableListener
+  - onSidebandStreamChanged()
 * FrameAvailableListener
-
+  - onFrameAvailable()
+  - onFrameReplaced()
 
 ### VSYNC 相关的接口(interface)
 * EventHandler
+  - onVSyncReceived()
+  - onHotplugReceived()
 * hwc_procs
+  - invalidate()
+  - vsync()
+  - hotplug()
 
 ### 与 Display 相关的接口(interface)
 * DisplaySurface
+  - beginFrame()
+  - prepareFrame()
+  - compositionComplete()
+  - advanceFrame()
+  - onFrameCommitted()
 * HWCLayerInterface
 * HWCLayer
 * RenderEngine
 * hwc_composer_device_1
+  - prepare()
+  - set()
 * hwc_procs
+  - invalidate()
+  - vsync()
+  - hotplug()
 
 ## 责任(Responsibility)与关系(Relationship)
 
