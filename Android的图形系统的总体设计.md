@@ -852,6 +852,18 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - createDisplay()
   - destroyDisplay()
 
+| No. | Interface               | Realized                | Usage                  |
+|:---:|-------------------------|-------------------------|------------------------|
+| 1   | IConsumerListener       | ProxyConsumerListener   | BufferQueueProducer    |
+| 2   | IDisplayEventConnection | EventThread::Connection | DisplayEventReceiver   |
+| 3   | IGraphicBufferAlloc     | GraphicBufferAlloc      | BufferQueueProducer    |
+| 4   | IGraphicBufferConsumer  | BufferQueueConsumer     | SurfaceFlingerConsumer |
+| 5   | IGraphicBufferProducer  | BufferQueueProducer     | Surface                |
+| 6   | IProducerListener       | DummyProducerListener   |                        |
+| 7   | ISurfaceComposerClient  | Client                  | SurfaceFlinger         |
+| 8   | ISurfaceComposer        | SurfaceFlinger          | SurfaceFlinger         |
+
+
 ### 与 Graphic Buffer 相关的接口(interface)
 * ANativeWindow
   - dequeueBuffer()
@@ -867,12 +879,12 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - lock()
   - unlock()
 
-| No. | Interface           | Function         | Realized      | Usage                  |
-|:---:|---------------------|---------------- -|---------------|------------------------|
-| 1   | ANativeWindow       | dequeueBuffer() queueBuffer() | Surface       |                        |
-| 2   | ANativeWindowBuffer |          | GraphicBuffer |                        |
-| 3   | alloc_device_t      |          |               | GraphicBufferAllocator |
-| 4   | gralloc_module_t    |          |               | GraphicBufferMapper    |
+| No. | Interface           | Realized      | Usage                  |
+|:---:|---------------------|---------------|------------------------|
+| 1   | ANativeWindow       | Surface       | EGLSurface             |
+| 2   | ANativeWindowBuffer | GraphicBuffer | EGLImage               |
+| 3   | alloc_device_t      | HAL plugin    | GraphicBufferAllocator |
+| 4   | gralloc_module_t    | HAL plugin    | GraphicBufferMapper    |
 
 ### BufferQueue 相关的接口(interface)
 * ConsumerBase
@@ -892,14 +904,17 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - onFrameAvailable()
   - onFrameReplaced()
 
-### VSYNC 相关的接口(interface)
-* EventHandler
-  - onVSyncReceived()
-  - onHotplugReceived()
-* hwc_procs
-  - invalidate()
-  - vsync()
-  - hotplug()
+| No. | Interface               | Realized                | Usage                  |
+|:---:|-------------------------|-------------------------|------------------------|
+| 1   | IGraphicBufferProducer  | BufferQueueProducer     | Surface                |
+| 2   | IGraphicBufferConsumer  | BufferQueueConsumer     | SurfaceFlingerConsumer |
+| 3   | IProducerListener       | DummyProducerListener   |                        |
+| 4   | IConsumerListener       | ProxyConsumerListener   | BufferQueueProducer    |
+| 5   | ConsumerListener        | ConsumerBase            | IConsumerListener      |
+| 6   | FrameAvailableListener  | ContentsChangedListener | ConsumerListener       |
+| 7   | ContentsChangedListener | Layer                   | ConsumerListener       |
+| 8   | ConsumerBase            | SurfaceFlingerConsumer  | SurfaceFlinger         |
+| 9   | IGraphicBufferAlloc     | GraphicBufferAlloc      | BufferQueueProducer    |
 
 ### 与 Display 相关的接口(interface)
 * DisplaySurface
@@ -908,8 +923,6 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - compositionComplete()
   - advanceFrame()
   - onFrameCommitted()
-* HWCLayerInterface
-* HWCLayer
 * RenderEngine
 * hwc_composer_device_1
   - prepare()
@@ -918,6 +931,13 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
   - invalidate()
   - vsync()
   - hotplug()
+
+| No. | Interface             | Realized           | Usage          |
+|:---:|-----------------------|--------------------|----------------|
+| 1   | DisplaySurface        | FramebufferSurface | SurfaceFlinger |
+| 2   | RenderEngine          | GLES20RenderEngine | SurfaceFlinger |
+| 3   | hwc_composer_device_1 | HAL plugin         | HWComposer     |
+| 4   | hwc_procs             | HWComposer         | SurfaceFlinger |
 
 ## 责任(Responsibility)与关系(Relationship)
 
