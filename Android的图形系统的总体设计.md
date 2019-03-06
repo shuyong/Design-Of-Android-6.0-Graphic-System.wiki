@@ -960,6 +960,60 @@ BufferQueue Component Diagram
 * GraphicBuffer
 * ANativeWindowBuffer
 
+The higher API separates functional areas of the pipeline into stages.
+
+SurfaceFlinger::handleMessageRefresh()
+* preComposition();     //合成前的准备
+* rebuildLayerStacks(); //重新构建layer栈: z-order
+* setUpHWComposer();    //HWComposer的设定
+* doDebugFlashRegions();//显示调试信息
+* doComposition();      //正式合成工作
+* postComposition();    //合成的后期工作
+
+DisplaySurface 接口(Interface)的主要功能：
+- beginFrame() : 在确定合成配置之前，在合成循环的开头调用 beginFrame。DisplaySurface 应该做任何它需要做的事情，以使 HWComposer 能够决定如何合成帧(frame)。我们传递进来的参数 mustRecompose，是为了让 VirtualDisplaySurface 的状态机保持快乐，而不必在没有任何变化的情况下去排队等待缓冲区。
+- prepareFrame() : prepareFrame 在合成配置确定之后，但在合成发生之前调用。DisplaySurface 可以使用合成类型来决定如何管理关于此帧的在 GLES 和 HWC 之间的缓冲流。
+- compositionComplete() : 应当在帧的合成渲染完成时调用（但不一定必然调用了 eglSwapBuffers）。某些旧驱动程序要求用此方法进行同步。如果不再支持 HWC 1.0 版本，此方法将被废弃。
+- advanceFrame() : 通知 Surface，此帧的 GLES 合成已完成，Surface 应确保 HWComposer 具有此帧的正确缓冲区。有些实现可能只会在发生 GLES 合成时向 HWComposer 推送一个新的缓冲区，而其它实现则是在每一帧上推送一个新的缓冲区。调用 advanceFrame 之后必须跟着调用一次 onFrameCommitted，因为 advanceFrame 可能会再次被调用到。
+- onFrameCommitted() : onFrameCommitted 在将帧提交给硬件合成器之后调用。Surface 收集此帧的缓冲区的释放栅栏(release fence)。
+
+类 DisplayDevice 是 DisplaySurface 接口的代理：
+| No. | DisplayDevice            | DisplaySurface        |
+|:---:|--------------------------|-----------------------|
+| 1   | beginFrame()             | beginFrame()          |
+| 2   | prepareFrame()           | prepareFrame()        |
+| 3   | swapBuffers()            | advanceFrame()        |
+| 4   | compositionComplete()    | compositionComplete() |
+| 5   | onSwapBuffersCompleted() | onFrameCommitted()    |
+| 6   | setDisplaySize()         | resizeBuffers()       |
+
+
+
+从 SurfaceFlinger 到 DisplayDevice 到 DisplaySurface 的调用序列如下：
+```C++
+00) SurfaceFlinger::handleMessageRefresh()
+  01) preComposition();　　  //合成前的准备
+  01) rebuildLayerStacks(); //重新构建layer栈: z-order
+  01) setUpHWComposer();    //HWComposer的设定
+    02) DisplayDevice::beginFrame()
+      03) DisplaySurface::beginFrame()
+    02) DisplayDevice::prepareFrame()
+      03) DisplaySurface::prepareFrame()
+  01) doDebugFlashRegions();//显示调试信息
+  01) doComposition();      //正式合成工作
+    02) doDisplayComposition()
+      03) DisplayDevice::swapBuffers()
+        04) DisplaySurface::advanceFrame()
+    02) DisplayDevice::compositionComplete()
+      03) DisplaySurface::compositionComplete()
+    02) postFramebuffer()
+      03) DisplayDevice::onSwapBuffersCompleted()
+        04) DisplaySurface::onFrameCommitted()
+  01) postComposition();    //合成的后期工作
+    02) DisplayDevice::onSwapBuffersCompleted()
+      03) DisplaySurface::onFrameCommitted()
+```
+
 VSYNC Component Diagram
 * IDisplayEventConnection
 * ISurfaceComposer
