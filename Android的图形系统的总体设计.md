@@ -995,11 +995,13 @@ DisplaySurface 接口(Interface)的主要功能：
 从 SurfaceFlinger 到 DisplayDevice 到 DisplaySurface 的调用序列如下：
 ```C++
 00) SurfaceFlinger::handleMessageRefresh()
-  01) preComposition();　　  //合成前的准备
+  01) preComposition();     //合成前的准备
   01) rebuildLayerStacks(); //重新构建layer栈: z-order
   01) setUpHWComposer();    //HWComposer的设定
     02) DisplayDevice::beginFrame()
       03) DisplaySurface::beginFrame()
+    02) HWComposer::prepare()
+      03) hwc_composer_device_1::prepare()
     02) DisplayDevice::prepareFrame()
       03) DisplaySurface::prepareFrame()
   01) doDebugFlashRegions();//显示调试信息
@@ -1011,6 +1013,8 @@ DisplaySurface 接口(Interface)的主要功能：
     02) DisplayDevice::compositionComplete()
       03) DisplaySurface::compositionComplete()
     02) postFramebuffer()
+      03) HWComposer::commit()
+        04) hwc_composer_device_1::set()
       03) DisplayDevice::onSwapBuffersCompleted()
         04) DisplaySurface::onFrameCommitted()
   01) postComposition();    //合成的后期工作
