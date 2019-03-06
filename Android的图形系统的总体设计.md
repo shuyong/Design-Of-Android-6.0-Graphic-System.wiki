@@ -978,6 +978,7 @@ DisplaySurface 接口(Interface)的主要功能：
 - onFrameCommitted() : onFrameCommitted 在将帧提交给硬件合成器之后调用。Surface 收集此帧的缓冲区的释放栅栏(release fence)。
 
 类 DisplayDevice 是 DisplaySurface 接口的代理：
+
 | No. | DisplayDevice            | DisplaySurface        |
 |:---:|--------------------------|-----------------------|
 | 1   | beginFrame()             | beginFrame()          |
