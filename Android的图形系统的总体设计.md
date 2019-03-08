@@ -947,6 +947,11 @@ Surface Client / Server Component Diagram
 * ISurfaceComposer
 * IDisplayEventConnection
 
+VSYNC Component Diagram
+* IDisplayEventConnection
+* ISurfaceComposer
+
+
 ![Surface - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Surface%20Component%20Diagram%20-%20Client-Server.svg)
 
 BufferQueue Component Diagram
@@ -1074,11 +1079,6 @@ FramebufferSurface::onFrameAvailable()
 ![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20Linker.svg)
 
 
-
-
-VSYNC Component Diagram
-* IDisplayEventConnection
-* ISurfaceComposer
 
 Surface / Layer Component Diagram???
 
