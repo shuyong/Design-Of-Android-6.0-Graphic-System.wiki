@@ -960,6 +960,10 @@ BufferQueue Component Diagram
 * GraphicBuffer
 * ANativeWindowBuffer
 
+![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
+
+
+
 The higher API separates functional areas of the pipeline into stages.
 
 SurfaceFlinger::handleMessageRefresh()
@@ -1021,6 +1025,56 @@ DisplaySurface 接口(Interface)的主要功能：
     02) DisplayDevice::onSwapBuffersCompleted()
       03) DisplaySurface::onFrameCommitted()
 ```
+
+![DisplayDevice-DisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-DisplaySurface.svg)
+
+![DisplayDevice-FramebufferSurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20DisplayDevice-FramebufferSurface.svg)
+
+```C++
+FramebufferSurface::onFrameAvailable()
+00) BufferQueueProducer::queueBuffer()
+  01) IConsumerListener::onFrameAvailable() == BnConsumerListener::onFrameAvailable() == BufferQueue::ProxyConsumerListener::onFrameAvailable()
+    02) ConsumerListener::onFrameAvailable() == FramebufferSurface::onFrameAvailable()
+      03) HWComposer::fbPost()
+        04) HWComposer::setFramebufferTarget()
+```
+
+![DisplayDevice-FramebufferSurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-FramebufferSurface-HWComposer.svg)
+
+![DisplayDevice-VirtualDisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20DisplayDevice-VirtualDisplaySurface.svg)
+
+![DisplayDevice-VirtualDisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-VirtualDisplaySurface-HWComposer.svg)
+
+![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20Linker.svg)
+
+```C++
+00) SurfaceFlinger::handleMessageInvalidate()
+  01) SurfaceFlinger::handlePageFlip()
+    02) Layer::latchBuffer()
+      03) SurfaceFlingerConsumer::updateTexImage()
+        04) SurfaceFlingerConsumer::acquireBufferLocked()
+          05) GLConsumer::acquireBufferLocked()
+            06) ConsumerBase::acquireBufferLocked()
+        04) GLConsumer::updateAndReleaseLocked()
+          05) GLConsumer::releaseBufferLocked()
+            06) ConsumerBase::releaseBufferLocked()
+        04) GLConsumer::bindTextureImageLocked()
+
+00) SurfaceFlinger::handleMessageRefresh()
+  01) SurfaceFlinger::doComposition()
+    03) SurfaceFlinger::doDisplayComposition()
+      04) SurfaceFlinger::doComposeSurfaces()
+        05) Layer::draw()
+          06) Layer::onDraw()
+            07) SurfaceFlingerConsumer::bindTextureImage()
+              08) GLConsumer::bindTextureImageLocked()
+            07) Layer::drawWithOpenGL()
+```
+
+![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20Linker.svg)
+
+
+
 
 VSYNC Component Diagram
 * IDisplayEventConnection
