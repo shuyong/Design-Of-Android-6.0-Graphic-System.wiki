@@ -816,7 +816,7 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 # 基于接口(interface)的设计
 
-从 HAL 到 Framework，Android 系统就是围绕着接口(interface)进行设计与实现。因此弄清楚 HAL & Framework 中的接口(interface)的功能与关系就显得十分重要。
+从 HAL 到 Framework，Android 系统就是围绕着接口(interface)进行设计与实现。因此弄清楚 HAL & Framework 中的接口(interface)的功能与关系就显得十分重要。而接口(interface)如同工业管线里的管道阀门，控制着数据的流量和流向。理解了接口(interface)的功能和作用，基本上就理解了系统的运作模式。
 
 ## 接口(Interface)列表与主要功能(Function)
 
@@ -941,45 +941,64 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 ## 责任(Responsibility)与关系(Relationship)
 
-Surface Client / Server Component Diagram
-* IGraphicBufferProducer
-* ISurfaceComposerClient
-* ISurfaceComposer
-* IDisplayEventConnection
+在 Android 图形系统中，主要就是 Producer-Consumer 模式。体现 Producer-Consumer 模式的类就是 BufferQueue。而大多数接口(Interface)，基本上就是位于生产端/消费端这两端，定义着各种抽象功能，从而定义了数据的流向。
 
-VSYNC Component Diagram
-* IDisplayEventConnection
-* ISurfaceComposer
+同时，Android 图形系统根据功能域的划分，将整个图形处理的流水线划分为多个阶段(stage)。每个阶段的核心，都是 BufferQueue，而两端就是接口(Interface)的实现。这就体现了在不同阶段，对图像数据的不同处理。
 
+典型的，显示在 LCD/HDMI 上面的界面就是两阶段(2-stage)的 Producer-Consumer 模式。而虚拟显示，则是多阶段的 Producer-Consumer 模式。
+
+### Client / Server 之间的接口(Interface)
+
+从 UI 程序的角度看，最先需要理解的是 Client / Server 程序之间的跨进程接口(Interface)。Android 图形系统，Client / Server 程序之间其实是互为 Producer-Consumer 的模式。具体见下面的类协作图：
 
 ![Surface - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Surface%20Component%20Diagram%20-%20Client-Server.svg)
 
-BufferQueue Component Diagram
+图的上半部分，是 Surface 的 Client / Server 协作图，涉及3个跨进程接口(Interface)：
+* IGraphicBufferProducer
+* ISurfaceComposerClient
+* ISurfaceComposer
+
+这其实就是内容(Content)的 Producer-Consumer 的传输路径，从 Surface 生产，经过 IGraphicBufferProducer 到达 Layer，最后到达 SurfaceFlinger + HWComposer 进行消费。
+
+图的下半部分，是 VSYNC 的 Client / Server 协作图，涉及2个跨进程接口(Interface)：
+* ISurfaceComposer
+* IDisplayEventConnection
+
+这其实就是 VSYNC 信号的 Producer-Consumer 的传输路径，从 SurfaceFlinger + HWComposer 生产，经过 IDisplayEventConnection 到达 Application 进行消费。
+
+这张图还体现了 Client / Server 两端类的对称设计。同时各层级类的生成和调用关系也是对称的。
+
+| No. |   Client's Class      | Interface               | Server's Class |
+|:---:|-----------------------|-------------------------|----------------|
+| 1   | Surface               | IGraphicBufferProducer  | Layer          |
+| 2   | SurfaceComposerClient | ISurfaceComposerClient  | Client         |
+| 3   | ComposerService       | ISurfaceComposer        | SurfaceFlinger |
+| 4   | DisplayEventReceiver  | IDisplayEventConnection | EventThread    |
+
+### Stage-1 两端的接口(Interface)
+
+一般分析 BufferQueue 的应用，大多数就是分析图形流水线的第一阶段，就是内容(Content) 从 Surface 到达 SurfaceFlingerConsumer 这一个生产循环。这在前面已经详细分析过了，大家都很熟悉。这里再次贴出 BufferQueue 的协作图：
+
+![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
+
+这阶段的 BufferQueue 的协作图，涉及到大多数图形相关的接口(Interface)：
 * IGraphicBufferProducer
 * IGraphicBufferConsumer
 * IGraphicBufferAlloc
 * IProducerListener
 * IConsumerListener
-* Surface
 * ANativeWindow
-* GraphicBuffer
 * ANativeWindowBuffer
 
-![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
+相关的功能前面已经详细分析过，这里不再重复。这里需要再次说明一点，这一阶段的内容生产的节拍由 Application 来决定的。例如玩游戏时，键盘鼠标的输入，传感器的输入，网络上传来的队友和对手的消息，都将引发游戏引擎生产新的游戏画面。游戏引擎对输入的反馈越灵敏越好。
 
+### Stage-2 两端的接口(Interface)
 
+图形流水线的第二阶段，就是内容(Content) 从 DisplayDevice 到达 DisplaySurface 这一个消费循环。
 
-The higher API separates functional areas of the pipeline into stages.
-
-SurfaceFlinger::handleMessageRefresh()
-```C++
-* preComposition();     //合成前的准备
-* rebuildLayerStacks(); //重新构建layer栈: z-order
-* setUpHWComposer();    //HWComposer的设定
-* doDebugFlashRegions();//显示调试信息
-* doComposition();      //正式合成工作
-* postComposition();    //合成的后期工作
-```
+这阶段的 BufferQueue 的协作图，涉及到的接口(Interface)和前面差不多，只新增了2个接口：
+* DisplaySurface
+* hwc_composer_device_1
 
 DisplaySurface 接口(Interface)的主要功能：
 - beginFrame() : 在确定合成配置之前，在合成循环的开头调用 beginFrame。DisplaySurface 应该做任何它需要做的事情，以使 HWComposer 能够决定如何合成帧(frame)。我们传递进来的参数 mustRecompose，是为了让 VirtualDisplaySurface 的状态机保持快乐，而不必在没有任何变化的情况下去排队等待缓冲区。
@@ -999,9 +1018,28 @@ DisplaySurface 接口(Interface)的主要功能：
 | 5   | onSwapBuffersCompleted() | onFrameCommitted()    |
 | 6   | setDisplaySize()         | resizeBuffers()       |
 
+这里的类的关系的设计有点复杂：
+* 在 SurfaceFlinger 中，一个显示设备对应一条 DisplayDevice-DisplaySurface 管道。图形系统中：
+  - 一定会有一个基本显示设备，一般是 LCD。
+  - 可能会有一个扩展显示设备，一般是 HDMI。
+  - 可能会有0个或多个虚拟显示设备，例如无线屏显。
+* 类 DisplayDevice 是 DisplaySurface 接口的代理。
+* 同时类 DisplayDevice 和 DisplaySurface 接口之间插入一个 BufferQueue。这是因为：
+  - Layer 之间按照 z-order 合成，实际上就是产生了新的内容。这个内容由物理显示设备消费。
+  - SurfaceFlinger 在合成时，只和 DisplayDevice 打交道。DisplayDevice 是新内容的生产端。由 DisplayDevice 提供 Surface，并生成 GLES 合成所用的 EGLSurface，一个显示设备一个。
+  - 该 Surface 下面的 GraphicBuffer，由 DisplaySurface 提供相应显示设备的 Framebuffer 构造。最终，合成到 Framebuffer 上面的图像就显示到设备上。所以 DisplaySurface 是新内容的消费端。
 
+这里需要再次说明一点，这一阶段的内容消费的节拍由 VSYNC 信号决定。实际的合成操作在 SurfaceFlinger::handleMessageRefresh() 方法里，这是一个很固定的调用序列：
+```C++
+* preComposition();     //合成前的准备
+* rebuildLayerStacks(); //重新构建layer栈: z-order
+* setUpHWComposer();    //HWComposer的设定
+* doDebugFlashRegions();//显示调试信息
+* doComposition();      //正式合成工作
+* postComposition();    //合成的后期工作
+```
 
-从 SurfaceFlinger 到 DisplayDevice 到 DisplaySurface 的调用序列如下：
+从 SurfaceFlinger 到 DisplayDevice 到 DisplaySurface 这3级调用序列如下：
 ```C++
 00) SurfaceFlinger::handleMessageRefresh()
   01) preComposition();     //合成前的准备
@@ -1031,9 +1069,24 @@ DisplaySurface 接口(Interface)的主要功能：
       03) DisplaySurface::onFrameCommitted()
 ```
 
+调用序列图如下：
 ![DisplayDevice-DisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-DisplaySurface.svg)
 
+DisplaySurface 接口有2个实现：
+* FramebufferSurface
+* VirtualDisplaySurface
+
+下面就简单分析这两种实现的设计。
+
+#### FramebufferSurface 的设计
+
+下图是 DisplayDevice-FramebufferSurfac 的类协作图：
+
 ![DisplayDevice-FramebufferSurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20DisplayDevice-FramebufferSurface.svg)
+
+因为 FramebufferSurface 管理的是物理显示设备的 Framebuffer。可以认为 FramebufferSurface 是 Android 图形流水线的终点。所以 FramebufferSurface 的设计和前面的图形消费端的类的实现没有什么特别的。
+* FramebufferSurface 实现了 ConsumerBase 接口，所以可以调用 IGraphicBufferConsumer 接口的方法。
+* FramebufferSurface 重载了 ConsumerBase::onFrameAvailable() 虚函数。所以 onFrameAvailable() 消息传递的路径和第一阶段的有点不一样。
 
 ```C++
 FramebufferSurface::onFrameAvailable()
@@ -1044,14 +1097,29 @@ FramebufferSurface::onFrameAvailable()
         04) HWComposer::setFramebufferTarget()
 ```
 
+调用序列图如下：
 ![DisplayDevice-FramebufferSurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-FramebufferSurface-HWComposer.svg)
 
+#### VirtualDisplaySurface 的设计
+
+VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到此，既是结束，也是开始。所以 VirtualDisplaySurface 的设计有点复杂，既需要调用 IGraphicBufferConsumer 接口，也需要调用 IGraphicBufferConsumer 接口。因为相关内容太多，这里不再展开讨论。
+
+下图是 DisplayDevice-VirtualDisplaySurface 的协作图：
 ![DisplayDevice-VirtualDisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20DisplayDevice-VirtualDisplaySurface.svg)
 
+下图是 DisplayDevice-VirtualDisplaySurface 的调用序列图：
 ![DisplayDevice-VirtualDisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20DisplayDevice-VirtualDisplaySurface-HWComposer.svg)
 
+### 两阶段之间的连接
+
+阶段一和阶段二之间的连接，可以从下面的 Layer-DisplayDevice 协作图看出来。
 ![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20Linker.svg)
 
+在 SurfaceFlinger 中，合成工作分成两个步骤完成：
+* handleMessageInvalidate() : 处理 VSYNC 信号。但不进行实际的合成操作，而是在事件队列里插入一个 REFRESH 信号，触发下一步的操作。
+* handleMessageRefresh() : 处理 REFRESH 信号，进行实际的合成操作。
+
+这是一个典型的 Command Pattern。与两阶段之间的连接相关的调用顺序如下：
 ```C++
 00) SurfaceFlinger::handleMessageInvalidate()
   01) SurfaceFlinger::handlePageFlip()
@@ -1076,24 +1144,23 @@ FramebufferSurface::onFrameAvailable()
             07) Layer::drawWithOpenGL()
 ```
 
+相关的调用序列图如下：
 ![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20Linker.svg)
 
+前面强调过：内容生产阶段的节拍由 Application 来决定的；内容消费阶段的节拍由 VSYNC 信号决定。那两个阶段的工作节拍的协调，就是编舞者(Choreographer) 项目要解决的问题。如同在一条有多个红绿灯的交通大道，红绿灯之间要协调，才能使得车流顺畅不阻塞。只有流水线上各个工作节拍相协调，才能使得流水线不会出现大的阻塞和性能抖动情况。
 
+回过头看，Application 要想 UI 显示顺滑，就要适应 VSYNC 的工作模式。VSYNC 以 60HZ 频率工作，Application 以 120HZ 频率生产内容是没有意义的。同时，具有复杂 UI 内容的 Application，如动作游戏，如果生产一帧的内容时间太长，最好使内容生产分段，每段的时间控制在 16.67ms 以内，则 UI 显示就会顺滑很多。
 
-Surface / Layer Component Diagram???
-
-SurfaceFlinger Component Diagram
-
-from SurfaceFlingerConsumer to FramebufferSurface Component Diagram???
-
-from Surface to FramebufferSurface Component Diagram???
 
 # 内容的流动与同步栅栏(Fence)的传递
 
 
-图形和媒体管道可以认为是一条挂载着多个摆弄缓冲区(Buffer)的设备的流水线。在这条流水线上，有的设备，典型的有GPU，在不同的地点上还多次被使用。
+图形和媒体管道可以认为是一条挂载着多个摆弄缓冲区(Buffer)的设备的流水线。在这条流水线上DisplayDevic，有的设备，典型的有GPU，在不同的地点上还多次被使用。
 内容(content)做为乘客(passenger)，是如何在流水线里移动的？
 举例，A/B/C三个窗口？
+
+
+from Surface to FramebufferSurface Component Diagram???
 
 
 协作图
