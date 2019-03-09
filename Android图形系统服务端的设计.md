@@ -34,6 +34,8 @@ Architectural Patterns for Concurrency
 
 画图。参见文档。 
 
+SurfaceFlinger Component Diagram ???
+
 
 # 算法
 合成流程中的算法
