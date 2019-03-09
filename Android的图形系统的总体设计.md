@@ -1102,7 +1102,7 @@ FramebufferSurface::onFrameAvailable()
 
 #### VirtualDisplaySurface 的设计
 
-VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到此，既是结束，也是开始。所以 VirtualDisplaySurface 的设计有点复杂，既需要调用 IGraphicBufferConsumer 接口，也需要调用 IGraphicBufferConsumer 接口。因为相关内容太多，这里不再展开讨论。
+VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到此，既是结束，也是开始。所以 VirtualDisplaySurface 的设计有点复杂，既需要调用 IGraphicBufferConsumer 接口，也需要调用 IGraphicBufferProducer 接口。因为相关内容太多，这里不再展开讨论。
 
 下图是 DisplayDevice-VirtualDisplaySurface 的协作图：
 ![DisplayDevice-VirtualDisplaySurface](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20%20Component%20Diagram%20-%20DisplayDevice-VirtualDisplaySurface.svg)
