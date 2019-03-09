@@ -170,7 +170,7 @@ BufferQueue 只存在于服务端。具体的 Buffer Pool，由 BufferQueueCore:
 * mFreeBuffers: 保存 Free Buffer 的向量，state = FREE。
 * mFreeSlots: 保存 Free Slot 的向量，state = FREE。和上一个成员不同的地方在于 Free Slot 中没有申请 GraphicBuffer。
 
-客户端的 Surface 通过 IGraphicBufferProducer 接口操控 BufferQueue。但它也同样有一个指针 Surface::mSlots，保存 BufferQueue 里面 GraphicBuffer 的状态：NULL or ALLOC。
+客户端的 Surface 通过 IGraphicBufferProducer 接口操控 BufferQueue。但它也同样有一个指针 Surface::mSlots，保存 BufferQueue 里面 GraphicBuffer 的申请状态：NULL or ALLOC。
  
 BufferQueue 的具体实现，还需要考虑很多问题。下面我们通过一个具体的例子来进行说明。
 
