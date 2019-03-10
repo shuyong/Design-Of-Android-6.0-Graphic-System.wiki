@@ -116,7 +116,7 @@ BufferQueue 是 Android 图形系统的核心之一。我们将从全局视角�
   - 在服务端是 SurfaceFlingerConsumer 侦听 IConsumerListener 接口的消息，然后调用 IGraphicBufferConsumer 接口操控 BufferQueue。最常用的就是 acquireBuffer() & releaseBuffer() 这2个方法。
   - 类 SurfaceFlingerConsumer 由类 Layer 所创建，一个 Surface 对应一个 SurfaceFlingerConsumer。
 
-我们再稍微简化一下协作图，从日常工作看 BufferQueue 的应用。
+我们再稍微简化一下协作图，从日常工作看 BufferQueue 的应用。具体的说明见后面的章节。
 
 ![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
 
@@ -998,7 +998,7 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 ### Stage-1 两端的接口(Interface)
 
-一般分析 BufferQueue 的应用，大多数就是分析图形流水线的第一阶段，就是内容(Content) 从 Surface 到达 SurfaceFlingerConsumer 这一个生产循环。这在前面已经详细分析过了，大家都很熟悉。这里再次贴出 BufferQueue 的协作图：
+一般分析 BufferQueue 的应用，大多数就是分析图形流水线的第一阶段，就是内容(Content) 从 Surface 到达 SurfaceFlingerConsumer 这一个生产循环。这在前面已经详细分析过。这里不再重复，只贴出 BufferQueue 的协作图做对比：
 
 ![Buffer Queue - Client-Server](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Buffer%20Queue%20Component%20Diagram%20-%20Client-Server.svg)
 
@@ -1011,7 +1011,7 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 * ANativeWindow
 * ANativeWindowBuffer
 
-相关的功能前面已经详细分析过，这里不再重复。这里需要再次说明一点，这一阶段的内容生产的节拍由 Application 来决定的。例如玩游戏时，键盘鼠标的输入，传感器的输入，网络上传来的队友和对手的消息，都将引发游戏引擎生产新的游戏画面。游戏引擎对输入的反馈越灵敏越好。
+相关的功能前面已经详细分析过，这里不再重复。这里需要再次说明一点，这一阶段的内容生产的节拍由 Application 来决定，也就是调用 eglSwapBuffers() 的频率。例如玩游戏时，键盘鼠标的输入，传感器的输入，网络上传来的队友和对手的消息，都将引发游戏引擎生产新的游戏画面，然后调用 eglSwapBuffers() 来刷新屏幕。游戏引擎对输入的反馈越灵敏越好。
 
 ### Stage-2 两端的接口(Interface)
 
