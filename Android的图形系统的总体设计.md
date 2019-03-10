@@ -943,9 +943,30 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 
 在 Android 图形系统中，主要就是 Producer-Consumer 模式。体现 Producer-Consumer 模式的类就是 BufferQueue。而大多数接口(Interface)，基本上就是位于生产端/消费端这两端，定义着各种抽象功能，从而定义了数据的流向。
 
-同时，Android 图形系统根据功能域的划分，将整个图形处理的流水线划分为多个阶段(stage)。每个阶段的核心，都是 BufferQueue，而两端就是接口(Interface)的实现。这就体现了在不同阶段，对图像数据的不同处理。
+同时，Android 图形系统根据功能域的划分，将整个图形处理的流水线划分为多个阶段(stage)。每个阶段的核心，都是 BufferQueue，而两端就是接口(Interface)的实现。这就体现了在不同阶段，对图像数据的不同处理。通过分析 BufferQueue 消费端的 ConsumerBase 接口(Interface)的具体实现，也就是管道的终点(endpoint)，就可以知道该 BufferQueue 所处的阶段。
 
 典型的，显示在 LCD/HDMI 上面的界面就是两阶段(2-stage)的 Producer-Consumer 模式。而虚拟显示，则是多阶段的 Producer-Consumer 模式。
+
+而 ConsumerBase 接口(Interface)的具体实现有：
+
+* Stage-1 Realized
+|---------------------------------------------------|
+| No. | Realized           | Usage                  |
+|:---:|--------------------|------------------------|
+| 1   | BufferItemConsumer | Camera Input Stream    |
+| 2   | CpuConsumer        | ScreenCapture          |
+| 3   | GLConsumer         | SurfaceFlingerConsumer |
+| 4   | GrallocConsumer    | renderscript           |
+| 5   | RingBufferConsumer | Camera ZSL Stream      |
+
+* Stage-2 Realized
+|---------------------------------------------|
+| No. | Realized              | Usage         |
+|:---:|-----------------------|---------------|
+| 1   | FramebufferSurface    | DisplayDevice |
+| 2   | VirtualDisplaySurface | DisplayDevice |
+
+本文主要讨论第一阶段的 GLConsumer/SurfaceFlingerConsumer 这个端点，以及第二阶段的 FramebufferSurface 这个端点。
 
 ### Client / Server 之间的接口(Interface)
 
@@ -1026,7 +1047,7 @@ DisplaySurface 接口(Interface)的主要功能：
 * 类 DisplayDevice 是 DisplaySurface 接口的代理。
 * 同时类 DisplayDevice 和 DisplaySurface 接口之间插入一个 BufferQueue。这是因为：
   - Layer 之间按照 z-order 合成，实际上就是产生了新的内容。这个内容由物理显示设备消费。
-  - SurfaceFlinger 在合成时，只和 DisplayDevice 打交道。DisplayDevice 是新内容的生产端。由 DisplayDevice 提供 Surface，并生成 GLES 合成所用的 EGLSurface，一个显示设备一个。
+  - SurfaceFlinger 在合成时，只和 DisplayDevice 打交道。DisplayDevice 是新内容的生产端。由 DisplayDevice 提供 Surface，并生成 GLES 合成所用的 EGLSurface。一个显示设备一个 Surface。
   - 该 Surface 下面的 GraphicBuffer，由 DisplaySurface 提供相应显示设备的 Framebuffer 构造。最终，合成到 Framebuffer 上面的图像就显示到设备上。所以 DisplaySurface 是新内容的消费端。
 
 这里需要再次说明一点，这一阶段的内容消费的节拍由 VSYNC 信号决定。实际的合成操作在 SurfaceFlinger::handleMessageRefresh() 方法里，这是一个很固定的调用序列：
