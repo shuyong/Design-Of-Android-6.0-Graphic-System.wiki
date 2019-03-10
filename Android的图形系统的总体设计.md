@@ -950,7 +950,7 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 而 ConsumerBase 接口(Interface)的具体实现有：
 
 * Stage-1 Realized
-|---------------------------------------------------|
+
 | No. | Realized           | Usage                  |
 |:---:|--------------------|------------------------|
 | 1   | BufferItemConsumer | Camera Input Stream    |
@@ -960,13 +960,13 @@ SF_VSYNC_EVENT_PHASE_OFFSET_NS = 5000000
 | 5   | RingBufferConsumer | Camera ZSL Stream      |
 
 * Stage-2 Realized
-|---------------------------------------------|
+
 | No. | Realized              | Usage         |
 |:---:|-----------------------|---------------|
 | 1   | FramebufferSurface    | DisplayDevice |
 | 2   | VirtualDisplaySurface | DisplayDevice |
 
-本文主要讨论第一阶段的 GLConsumer/SurfaceFlingerConsumer 这个端点，以及第二阶段的 FramebufferSurface 这个端点。
+本文主要讨论普通应用 UI 的显示流程，也就是第一阶段的 GLConsumer/SurfaceFlingerConsumer 这个端点，以及第二阶段的 FramebufferSurface 这个端点。
 
 ### Client / Server 之间的接口(Interface)
 
