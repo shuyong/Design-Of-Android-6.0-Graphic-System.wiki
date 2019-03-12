@@ -1190,13 +1190,11 @@ VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到�
 
 所以合成服务器(HWComposer)是内容汇总的地方，同时也是同步栅栏(Fence)集中处理的地方。
 
-| No. | Fence         | Producer                                               | Consumer                       
-                               |
-|:---:|---------------|--------------------------------------------------------|---------------------------------------------------------------|
-| 1   | Acquire fence | eglSwapBuffers() / before ANativeWindow::queueBuffer() | HWComposer::commit() / hwc_composer_device_1::set()   |
+| No. | Fence         | Producer                                               | Consumer                                                |
+|:---:|---------------|--------------------------------------------------------|---------------------------------------------------------|
+| 1   | Acquire fence | eglSwapBuffers() / before ANativeWindow::queueBuffer() | HWComposer::commit() / hwc_composer_device_1::set()     |
 | 2   | Release fence | HWComposer::commit() / hwc_composer_device_1::set()    | eglSwapBuffers() / after ANativeWindow::dequeueBuffer() |
-| 3   | Retire  fence | HWComposer::commit() / hwc_composer_device_1::set()    | DispSync::addPresentFence()    
-                               |
+| 3   | Retire  fence | HWComposer::commit() / hwc_composer_device_1::set()    | DispSync::addPresentFence()                             |
 
 所以从总的架构看，客户端(Client side)和服务端(Server side)互为 Producer-Consumer 关系。
 
