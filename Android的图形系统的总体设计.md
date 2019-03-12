@@ -1184,9 +1184,11 @@ VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到�
 因为内容的生产是随机和异步的，而内容消费，也就是显示设备的工作原理是基于 VSYNC 信号的，是定时的。如果生产和消费在一个循环里，则有可能内容的到达会打断合成操作，从而造成显示内容的撕裂；也有可能耗时的合成操作阻塞了内容的到达，从而阻塞了生产。所以为了显示顺滑，将生产-消费分成了两个阶段。同时为了显示更顺滑，生产循环和消费循环的工作节拍要用 VSYNC 信号协调，如同大马路上的红绿灯要协调一样。这就是编舞者(Choreographer) 项目要解决的问题。
 
 为了在多核异构系统中提高并行的效率，Android 系统引入了显式同步机制。在图形系统中，主要有这3类同步栅栏(Fence):
-* 获取栅栏(Acquire fence)。
-* 释放栅栏(Release fence)。
-* 退出栅栏(Retire fence)。
+* 获取栅栏(Acquire fence)。每层(Layer)一个。代表着该 GraphicBuffer 承载的内容生成结束，HWComposer 可以进行读取。
+* 释放栅栏(Release fence)。每层(Layer)一个。代表着 HWComposer 对内容读取完毕，该 GraphicBuffer 可以交给应用进行写入。
+* 退出栅栏(Retire fence)。整个图形框架就一个。代表着当前合成完的 framebuffer 已经由 HWComposer 显示到屏幕上。
+
+所以合成服务器(HWComposer)是内容汇总的地方，同时也是同步栅栏(Fence)集中处理的地方。
 
 | No. | Fence         | Producer             | Consumer                    |
 |:---:|---------------|----------------------|-----------------------------|
