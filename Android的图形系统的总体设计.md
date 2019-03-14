@@ -312,7 +312,7 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 ![Event Thread Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Event%20Thread%20Class%20Diagram.svg)
 
-在 SurfaceFlinger 进程里大约有7个线程，全部都涉及 VSYNC 信号的处理：
+除了(程序里限定的4个) Binder 线程之外，在 SurfaceFlinger 进程里大约有7个线程，全部都涉及 VSYNC 信号的处理：
 * HW VSYNC Thread : HWC 的回调接口，由 SurfaceFlinger 对象实现。回调方法被调用时的环境，也许是在主线程里，也许是在单独线程里，由 HWC 的底层实现决定。这里假定为有一个单独线程。
 * VSyncThread : 虚拟 VSYNC 信号生成线程。该类只有一个对象实例。因为现在硬件大多数都有 HW VSYNC 信号，所以这个线程不会被启动。所以本文不会分析这个流程。
 * DispSyncThread : 由 DispSync 模型控制的线程。该类只有一个对象实例。
