@@ -124,13 +124,13 @@ BufferQueue 是 Android 图形系统的核心之一。我们将从全局视角�
 
 在 BufferQueue 的设计中，Observer 设计模式是对称的：IProducerListener & IConsumerListener。但在实际应用中，并没有使用IProducerListener 接口。消费端侦听 IConsumerListener 消息是为了能及时消费 Frame。而消费端有其它更好的方法影响生产端的生产速率。一是在有限和闭环的模型中，当消费速率跟不上生产速率，Buffer Pool 中的 Free Buffer 为空，自然就阻塞了生产。二是 Android 图形系统的显示(消费)，由 VSYNC 信号所驱动。VSYNC 信号由 IDisplayEventConnection 接口传递回应用上层，由应用上层控制生产速率，这样更合理一些。这就是 Choreographer 项目要解决的问题。
 
-所以下面我们主要分析 IConsumerListener::onFrameAvailable() 的传输路径。下图是相关的协作图。当客户端调用 IGraphicBufferProducer::queueBuffer() 将包含内容的 Frame 放回 Buffer Pool 时，最终调用了服务端的 IGraphicBufferProducer 接口的实现类 BufferQueueProducer，由此开始了 onFrameAvailable() 消息的旅行。
+所以下面我们主要分析 IConsumerListener::onFrameAvailable() 的传输路径。下图是相关的协作图。当客户端调用 IGraphicBufferProducer::queueBuffer() 将包含内容的 Frame 放回 Buffer Pool 时，最终在 Binder thread 中调用了服务端的 IGraphicBufferProducer 接口的实现类 BufferQueueProducer，由此开始了 onFrameAvailable() 消息的旅行。
 
 ![ConsumerListener Component](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/ConsumerListener%20Component%20Diagram.svg)
 
 代码的调用次序如下：
 ```C++
-onFrameAvailable()
+onFrameAvailable() - Binder thread
 00) BufferQueueProducer::queueBuffer()
   01) IConsumerListener::onFrameAvailable() == BnConsumerListener::onFrameAvailable() == BufferQueue::ProxyConsumerListener::onFrameAvailable()
     02) ConsumerListener::onFrameAvailable() == ConsumerBase::onFrameAvailable() 
@@ -140,10 +140,11 @@ onFrameAvailable()
         04) SurfaceFlinger::signalLayerUpdate()
           05) // sends INVALIDATE message at next VSYNC
           05) MessageQueue::invalidate()
-            06) IDisplayEventConnection::requestNextVsync() == BnDisplayEventConnection::requestNextVsync() == EventThread::Connection::requestNextVsync()
+            06) IDisplayEventConnection::requestNextVsync() == BnDisplayEventConnection::requestNextVsync() == EventThread::Connection::requestNextVsync() - registered by mSFEventThread
               07) EventThread::requestNextVsync()
                 08) Condition::broadcast()
 
+mSFEventThread
 00) EventThread::threadLoop()
   01) EventThread::waitForEvent()
   01) Connection::postEvent()
@@ -156,9 +157,10 @@ onFrameAvailable()
 * 当生产端的 Surface 调用 IGraphicBufferProducer::queueBuffer() 时，意味着有新帧产生。
 * BufferQueueProducer::queueBuffer() 会发送 IConsumerListener::onFrameAvailable() 出来。
 * 最终是在消费端对应 Surface 的类 Layer 收到了经过2次跳转的 onFrameAvailable() 消息。
-* 类 Layer 记录下新帧编号，并向 SurfaceFlinger 发送 requestNextVsync() 消息，请求 SurfaceFlinger 在下一个 VSYNC 信号到达时合成新帧并显示。然后返回。
-* 当下一个 VSYNC 信号到达时，SurfaceFlinger 通过 SurfaceFlingerConsumer 调用 IGraphicBufferConsumer::acquireBuffer() 方法获得新帧，与其它 Layer 的新帧一起合成并显示出去。
-* 上两步是异步执行的。也就是，生产端的新帧的产生，不会被立即消费，而是被立即记录下来。消费端的合成与显示，由 VSYNC 信号所驱动。当然，两者如果能协调速率，则界面显示就更顺滑。这就是 Choreographer 项目要解决的问题。
+* 类 Layer 记录下新帧编号，并向 mSFEventThread 发送 requestNextVsync() 消息。然后返回。
+* mSFEventThread 在下一个 VSYNC 信号到达时会向 SurfaceFlinger 发送 INVALIDATE 信号。然后返回。
+* SurfaceFlinger 收到 INVALIDATE 信号后，通过 SurfaceFlingerConsumer 调用 IGraphicBufferConsumer::acquireBuffer() 方法获得该 Layer 的新帧，与其它 Layer 的新帧一起合成并显示出去。
+* 上述步骤是异步执行的，queueBuffer() 位于 Binder thread，处理 VSYNC 信号位于 mSFEventThread，合成操作位于 Main thread。也就是，生产端的新帧的生成时机，由应用软件决定。消费端的合成与显示，由 VSYNC 信号所驱动。当然，两者如果能协调速率，则界面显示就更顺滑。这就是 Choreographer 项目要解决的问题。
 
 ## BufferQueue 的工作原理
 
