@@ -102,7 +102,7 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 从 mSFEventThread 发送 VSYNC 消息到 Main thread 处理 INVALIDATE 消息的处理流程在前面的[VSYNC 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#vsync-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)章节中已经分析过，这里不再重复。
 
 MessageBase 接口(Interface)的处理流程的序列图如下：
-
+![MessageBase Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Base%20Sequence%20Diagram.svg)
 
 ## 按照 Active Object 模式进行设计
 
