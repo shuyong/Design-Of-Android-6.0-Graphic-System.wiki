@@ -343,11 +343,11 @@ SurfaceFlinger 在收集可见层的所有缓冲区之后，便会询问 Hardwar
 
 ![MessageQueue Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/Message%20Queue%20Class%20Diagram.svg)
 
-下图是涉及VSYNC信号的各个类的协作图：
+下图是涉及 VSYNC 信号的各个类的协作图：
 
 ![VSYNC Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/VSYNC%20Component%20Diagram.svg)
 
-### 消息的流动
+### VSYNC 消息的流动
 
 因为封装了线程，换个角度看，一个主动对象会分两个部分：
 * 线程循环部分，完成该对象的设计目标。
