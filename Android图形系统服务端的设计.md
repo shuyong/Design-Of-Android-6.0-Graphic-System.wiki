@@ -26,6 +26,67 @@ Design Patterns for Concurrency
 Architectural Patterns for Concurrency
 * Half-Sync/Half-Async
 
+在 SurfaceFlinger 中，在 Client / Server 模式下，跨越进程/线程的接口(Interface)的应用如下：
+
+| No. |   Client's Class      | Interface               | Server's Class | Running on     | Cross type    |
+|:---:|-----------------------|-------------------------|----------------|----------------|---------------|
+| 1   | Surface               | IGraphicBufferProducer  | Layer          | Binder thread  | Cross process |
+| 2   | SurfaceComposerClient | ISurfaceComposerClient  | Client         | Binder thread  | Cross process |
+| 3   | ComposerService       | ISurfaceComposer        | SurfaceFlinger | Binder thread  | Cross process |
+| 4   | SurfaceFlinger        | IDisplayEventConnection | EventThread    | mSFEventThread | Cross thread  |
+
+message pump
+
+SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 SurfaceFlinger main thread 中。上述运行在其它线程中的对象和主线程里的 SurfaceFlinger 交互是通过 MessageBase 接口(Interface) 和内部消息进行的。
+
+| No. | Caller                                            | Callee                                       | SurfaceFlinger method      | Message                                  |
+|:---:|---------------------------------------------------|----------------------------------------------|----------------------------|------------------------------------------|
+| 1   | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                    | signalLayerUpdate()        | MessageQueue::invalidate()               |
+| 2   | IGraphicBufferProducer::~IGraphicBufferProducer() | MonitoredProducer::~MonitoredProducer()      | mGraphicBufferProducerList | MessageCleanUpList                       |
+| 3   | ISurfaceComposerClient::createSurface()           | Client::createSurface()                      | createLayer()              | MessageCreateLayer                       |
+| 4   | ISurfaceComposerClient::destroySurface()          | Layer::~Layer()                              | deleteTextureAsync()       | MessageDestroyGLTexture                  |
+| 5   | ISurfaceComposer::setActiveConfig()               | SurfaceFlinger::setActiveConfig()            | setActiveConfig()          | MessageSetActiveConfig                   |
+| 6   | ISurfaceComposer::setPowerMode()                  | SurfaceFlinger::setPowerMode()               | setPowerMode()             | MessageSetPowerMode                      |
+| 7   | ISurfaceComposer::captureScreen()                 | SurfaceFlinger::captureScreen()              | captureScreen()            | MessageCaptureScreen                     |
+| 8   | SurfaceFlinger::initializeDisplays()              | SurfaceFlinger::onInitializeDisplays()       | onInitializeDisplays()     | MessageScreenInitialized                 |
+| 9   | SurfaceFlinger::signalRefresh()                   | MessageQueue::refresh()                      |                            | MessageQueue::refresh()                  |
+|10   | SurfaceFlinger::captureScreen(()                  | SurfaceFlinger::captureScreenImplLocked()    | captureScreenImplLocked()  | MessageQueue::invalidateTransactionNow() |
+|11   | MessageQueue::invalidate()                        | IDisplayEventConnection::requestNextVsync()  |                            | EventThread::requestNextVsync()          |
+|12   | MessageQueue::eventReceiver()                     | MessageQueue::Handler::dispatchInvalidate()  | handleMessageInvalidate()  | INVALIDATE                               |
+|13   | MessageQueue::refresh()                           | MessageQueue::Handler::dispatchRefresh()     | handleMessageRefresh()     | REFRESH                                  |
+|14   | MessageQueue::invalidateTransactionNow()          | MessageQueue::Handler::dispatchTransaction() | handleMessageTransaction() | TRANSACTION                              |
+
+上述有些消息是串联激发的：
+
+| No. | Caller                                | Message                    | Message                         |
+|:---:|---------------------------------------|----------------------------|---------------------------------|
+| 1   | IGraphicBufferProducer::queueBuffer() | MessageQueue::invalidate() | EventThread::requestNextVsync() |
+| 2   | MessageQueue::eventReceiver()         | INVALIDATE                 | SurfaceFlinger::signalRefresh() |
+| 3   | SurfaceFlinger::signalRefresh()       | MessageQueue::refresh()    | REFRESH                         |
+
+* 当 Surface 调用 queueBuffer() 提交新帧的时候，在 Binder thread 触发的是 MessageQueue::invalidate() 消息。最终触发 EventThread::requestNextVsync() 消息。SurfaceFlinger 不是立刻将新帧绘制到显示屏幕上，而是等待下一个 VSYNC 信号到达才开始合成和显示操作。
+* 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 main thread，MessageQueue::eventReceiver() 收到消息，就给自己发送 INVALIDATE 消息。
+* 在 main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 INVALIDATE 消息，意味着 VSYNC 信号到达。处理程序先调用 handleTransaction() 处理客户端的事务请求，再调用 handleMessageInvalidate() 锁定各层当前的 GraphicBuffer，最后调用 signalRefresh() 给自己发送 REFRESH 消息。
+* 在 main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻对已经锁定的 Layer 进行实际的合成和显示操作，handleMessageRefresh()。
+* 上述的执行步骤，是一个比较典型的 Command Pattern。
+
+
+
+
+
+MessageBase Realized:
+* MessageCreateLayer
+* MessageDestroyGLTexture
+* MessageSetActiveConfig
+* MessageScreenInitialized
+* MessageSetPowerMode
+* MessageCaptureScreen
+* MessageCleanUpList
+
+
+
+
+
 | No. | Participant     | Class                       |
 |:---:|-----------------|-----------------------------|
 | 1   | Proxy           | Client                      |
@@ -45,14 +106,16 @@ Architectural Patterns for Concurrency
 
 画图。参见文档。
 
-# SurfaceFlinger与Hardware Composer
+# SurfaceFlinger
 
-两段BufferQueue???
-SurfaceTexture / EGL image ?
-Surface / EGL Surface ?
+## SurfaceFlinger 的切分
 
 
 SurfaceFlinger Component Diagram ???
+
+# Hardware Composer
+
+# RenderEngine
 
 
 # 算法
@@ -63,6 +126,6 @@ SurfaceFlinger Component Diagram ???
 # 参考文件
 1. [SurfaceFlinger and Hardware Composer](https://source.android.com/devices/graphics/arch-sf-hwc)
 1. [SurfaceTexture](https://source.android.com/devices/graphics/arch-st)
+1. [Android graphic system (SurfaceFlinger) : Design Pattern's perspective](https://www.slideshare.net/BinChen3/android-graphic-system-surface-flinger-patternsperspective-external-version)
 1. [Java多线程编程实战指南（设计模式篇）15.1 模式与模式间的联系](http://www.broadview.com.cn/book/506)
-
 
