@@ -70,7 +70,8 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 * 在 main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻对已经锁定的 Layer 进行实际的合成和显示操作，handleMessageRefresh()。
 * 上述的执行步骤，是一个比较典型的 Command Pattern。
 
-
+消息相关的各类的协作图：
+![MessageQueue Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Queue%20Component%20Diagram.svg)
 
 
 
