@@ -40,7 +40,7 @@ SurfaceFlinger 程序的总体设计，是按照 Active Object 模式进行设�
 * 在 Client / Server 模式下，跨进程的消息。接口(Interface)是 MessageBase。从 Binder thread 向 Main thread 发送。
 * 由 queueBuffer() 操作触发的 requestNextVsync() 消息。从 Binder thread 向 EventThread 发送。
 * 由 EventThread 向 Main thread 发送的 VSYNC(INVALIDATE) 消息。
-* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。主要是为了功能区域的边界清晰，把处理流程分段，所以应用了 Command Pattern。
+* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。这样做主要是为了使得功能区域的边界清晰，所以把处理流程分段。这是应用了 Command Pattern。
 
 MessageBase 的具体实现有:
 * MessageCreateLayer
@@ -63,36 +63,32 @@ MessageBase 的具体实现有:
 
 SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 SurfaceFlinger's main thread 中。上述运行在其它线程中的对象和主线程里的 SurfaceFlinger 是通过下面的消息和路径进行交互：
 
-| No. | Caller                                            | Callee                                       | SurfaceFlinger method      | Message                                  |
-|:---:|---------------------------------------------------|----------------------------------------------|----------------------------|------------------------------------------|
-| 1   | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                    | signalLayerUpdate()        | MessageQueue::invalidate()               |
-| 2   | IGraphicBufferProducer::~IGraphicBufferProducer() | MonitoredProducer::~MonitoredProducer()      | mGraphicBufferProducerList | MessageCleanUpList                       |
-| 3   | ISurfaceComposerClient::createSurface()           | Client::createSurface()                      | createLayer()              | MessageCreateLayer                       |
-| 4   | ISurfaceComposerClient::destroySurface()          | Layer::~Layer()                              | deleteTextureAsync()       | MessageDestroyGLTexture                  |
-| 5   | ISurfaceComposer::setActiveConfig()               | SurfaceFlinger::setActiveConfig()            | setActiveConfig()          | MessageSetActiveConfig                   |
-| 6   | ISurfaceComposer::setPowerMode()                  | SurfaceFlinger::setPowerMode()               | setPowerMode()             | MessageSetPowerMode                      |
-| 7   | ISurfaceComposer::captureScreen()                 | SurfaceFlinger::captureScreen()              | captureScreen()            | MessageCaptureScreen                     |
-| 8   | SurfaceFlinger::initializeDisplays()              | SurfaceFlinger::onInitializeDisplays()       | onInitializeDisplays()     | MessageScreenInitialized                 |
-| 9   | SurfaceFlinger::signalRefresh()                   | MessageQueue::refresh()                      |                            | MessageQueue::refresh()                  |
-|10   | SurfaceFlinger::captureScreen()                   | SurfaceFlinger::captureScreenImplLocked()    | captureScreenImplLocked()  | MessageQueue::invalidateTransactionNow() |
-|11   | MessageQueue::invalidate()                        | IDisplayEventConnection::requestNextVsync()  |                            | EventThread::requestNextVsync()          |
-|12   | MessageQueue::eventReceiver()                     | MessageQueue::Handler::dispatchInvalidate()  | handleMessageInvalidate()  | INVALIDATE                               |
-|13   | MessageQueue::refresh()                           | MessageQueue::Handler::dispatchRefresh()     | handleMessageRefresh()     | REFRESH                                  |
-|14   | MessageQueue::invalidateTransactionNow()          | MessageQueue::Handler::dispatchTransaction() | handleMessageTransaction() | TRANSACTION                              |
+| No. | Caller                                            | Callee                                       | Message                         | SurfaceFlinger method              |
+|:---:|---------------------------------------------------|----------------------------------------------|---------------------------------|------------------------------------|
+| 1   | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                    | EventThread::requestNextVsync() | signalLayerUpdate()                |
+| 2   | IGraphicBufferProducer::~IGraphicBufferProducer() | MonitoredProducer::~MonitoredProducer()      | MessageCleanUpList              | mGraphicBufferProducerList         |
+| 3   | ISurfaceComposerClient::createSurface()           | Client::createSurface()                      | MessageCreateLayer              | createLayer()                      |
+| 4   | ISurfaceComposerClient::destroySurface()          | Layer::~Layer()                              | MessageDestroyGLTexture         | getRenderEngine().deleteTextures() |
+| 5   | ISurfaceComposer::setActiveConfig()               | SurfaceFlinger::setActiveConfig()            | MessageSetActiveConfig          | setActiveConfigInternal()          |
+| 6   | ISurfaceComposer::setPowerMode()                  | SurfaceFlinger::setPowerMode()               | MessageSetPowerMode             | setPowerModeInternal()             |
+| 7   | ISurfaceComposer::captureScreen()                 | SurfaceFlinger::captureScreen()              | MessageCaptureScreen            | captureScreenImplLocked()          |
+| 8   | SurfaceFlinger::initializeDisplays()              | SurfaceFlinger::onInitializeDisplays()       | MessageScreenInitialized        | onInitializeDisplays()             |
+| 9   | MessageQueue::eventReceiver(DISPLAY_EVENT_VSYNC)  | MessageQueue::Handler::dispatchInvalidate()  | MessageQueue::INVALIDATE        | onMessageReceived(INVALIDATE)      |
+|10   | MessageQueue::refresh()                           | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::REFRESH           | onMessageReceived(REFRESH)         |
+|11   | ISurfaceComposer::captureScreen()                 | MessageQueue::Handler::dispatchTransaction() | MessageQueue::TRANSACTION       | onMessageReceived(TRANSACTION)     |
 
-上述有些消息是串联激发的：
+上述与合成操作相关的消息是串联激发的：
 
-| No. | Caller                                | Message                    | Message                         |
-|:---:|---------------------------------------|----------------------------|---------------------------------|
-| 1   | IGraphicBufferProducer::queueBuffer() | MessageQueue::invalidate() | EventThread::requestNextVsync() |
-| 2   | MessageQueue::eventReceiver()         | INVALIDATE                 | SurfaceFlinger::signalRefresh() |
-| 3   | SurfaceFlinger::signalRefresh()       | MessageQueue::refresh()    | REFRESH                         |
-| 4   | ISurfaceComposer::captureScreen()     | MessageCaptureScreen       | TRANSACTION                     |
+| No. | Caller                                           | Message                         | Message                  |
+|:---:|--------------------------------------------------|---------------------------------|--------------------------|
+| 1   | IGraphicBufferProducer::queueBuffer()            | EventThread::requestNextVsync() | MessageQueue::INVALIDATE |
+| 2   | MessageQueue::eventReceiver(DISPLAY_EVENT_VSYNC) | MessageQueue::INVALIDATE        | MessageQueue::REFRESH    |
+| 3   | ISurfaceComposer::captureScreen()                | MessageQueue::TRANSACTION       | MessageCaptureScreen     |
 
-* 当 Surface 调用 queueBuffer() 提交新帧的时候，在 Binder thread 触发的是 MessageQueue::invalidate() 消息。最终触发 EventThread::requestNextVsync() 消息。SurfaceFlinger 不是立刻将新帧绘制到显示屏幕上，而是等待下一个 VSYNC 信号到达才开始合成和显示操作。
-* 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 Main thread，MessageQueue::eventReceiver() 收到消息，就给自己发送 INVALIDATE 消息。
-* 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 INVALIDATE 消息，意味着 VSYNC 信号到达。处理程序先调用 handleTransaction() 处理客户端的事务请求，再调用 handleMessageInvalidate() 锁定各层当前的 GraphicBuffer，最后调用 signalRefresh() 给自己发送 REFRESH 消息。
-* 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻对已经锁定的 Layer 进行实际的合成和显示操作，handleMessageRefresh()。
+* 当 Surface 调用 queueBuffer() 提交新帧的时候，SurfaceFlinger 不是立刻将新帧绘制到显示屏幕上，而是等待下一个 VSYNC 信号到达才开始合成和显示操作。在 Binder thread 中，SurfaceFlinger::signalLayerUpdate() 触发的是 EventThread::requestNextVsync() 消息，影响 mSFEventThread。
+* 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 Main thread，MessageQueue::eventReceiver() 收到 DISPLAY_EVENT_VSYNC 消息，就给自己发送 INVALIDATE 消息。
+* 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 INVALIDATE 消息，先调用 handleTransaction() 处理客户端的事务请求，再调用 handleMessageInvalidate() 锁定各层当前的 GraphicBuffer，最后调用 signalRefresh() 给自己发送 REFRESH 消息。
+* 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻调用 handleMessageRefresh() 对已经锁定的 Layer 进行实际的合成和显示操作。
 * 上述的执行步骤，是一个比较典型的 Command Pattern。
 
 消息相关的各类的协作图：
@@ -119,10 +115,27 @@ MessageBase 接口(Interface)的处理流程的序列图如下：
   + enqueue: 接收一个 MethodRequest 实例，并将其存入缓冲区。
   + dispatch: 反复地从缓冲区中取出 MethodRequest 实例进行执行。
 * Servant: 负责 Proxy 所暴露的异步方法的具体实现。
-  + doSomething: 执行 Proxy 所暴露的异步方法对应的任务。
+  + method: 执行 Proxy 所暴露的异步方法对应的任务。
 * Future: 负责存储和获取 Active Object 异步方法的执行结果。
   + get: 获取异步方法对应的任务的执行结果。
   + set: 设置异步方法对应的任务的执行结果。
+
+| No. | Client                                       | Interface                                         | Proxy                                        | MethodRequest::call                      | ActivationQueue::enqueue    | ActivationQueue::dequeue    | Scheduler::enqueue       | Scheduler::dispatch | Servant::method                                     | Future::get                       |
+|:---:|----------------------------------------------|---------------------------------------------------|----------------------------------------------|------------------------------------------|-----------------------------|-----------------------------|--------------------------|---------------------|-----------------------------------------------------|-----------------------------------|
+| 1   | Surface::queueBuffer()                       | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                    | EventThread::requestNextVsync()          | Condition::broadcast()      | Condition::wait()           | pthread_cond_broadcast() | pthread_cond_wait() | EventThread::Connection::postEvent()                | N/A                               |
+| 2   | SurfaceComposerClient::destroySurface()      | IGraphicBufferProducer::~IGraphicBufferProducer() | MonitoredProducer::~MonitoredProducer()      | MessageCleanUpList::handler()            | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::mGraphicBufferProducerList.remove() | N/A                               |
+| 3   | SurfaceComposerClient::createSurface()       | ISurfaceComposerClient::createSurface()           | Client::createSurface()                      | MessageCreateLayer::handler()            | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::createLayer()                       | MessageCreateLayer::getResult()   |
+| 4   | SurfaceComposerClient::destroySurface()      | ISurfaceComposerClient::destroySurface()          | SurfaceFlinger::deleteTextureAsync()         | MessageDestroyGLTexture::handler()       | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | RenderEngine::deleteTextures()                      | N/A                               |
+| 5   | SurfaceComposerClient::setActiveConfig()     | ISurfaceComposer::setActiveConfig()               | SurfaceFlinger::setActiveConfig()            | MessageSetActiveConfig::handler()        | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::setActiveConfigInternal()           | N/A                               |
+| 6   | SurfaceComposerClient::setDisplayPowerMode() | ISurfaceComposer::setPowerMode()                  | SurfaceFlinger::setPowerMode()               | MessageSetPowerMode::handler()           | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::setPowerModeInternal()              | N/A                               |
+| 7   | ScreenshotClient::capture()                  | ISurfaceComposer::captureScreen()                 | SurfaceFlinger::captureScreen()              | MessageCaptureScreen::handler()          | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::captureScreenImplLocked()           | MessageCaptureScreen::getResult() |
+| 8   | SurfaceFlinger::init()                       | SurfaceFlinger::initializeDisplays()              | SurfaceFlinger::onInitializeDisplays()       | MessageScreenInitialized::handler()      | MessageQueue::postMessage() | MessageQueue::waitMessage() | Looper::sendMessage()    | Looper::pollOnce()  | SurfaceFlinger::onInitializeDisplays()              | N/A                               |
+| 9   | EventThread::Connection::postEvent()         | MessageQueue::eventReceiver(DISPLAY_EVENT_VSYNC)  | MessageQueue::Handler::dispatchInvalidate()  | MessageQueue::INVALIDATE                 | MessageQueue::Handler::dispatchInvalidate()  | MessageQueue::Handler::handleMessage(INVALIDATE)  | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(INVALIDATE)  | N/A |
+|10   | SurfaceFlinger::signalRefresh()              | MessageQueue::refresh()                           | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::REFRESH                    | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::Handler::handleMessage(REFRESH)     | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(REFRESH)     | N/A |
+|11   | ScreenshotClient::capture()                  | ISurfaceComposer::captureScreen()                 | MessageQueue::Handler::dispatchTransaction() | MessageQueue::TRANSACTION                | MessageQueue::Handler::dispatchTransaction() | MessageQueue::Handler::handleMessage(TRANSACTION) | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(TRANSACTION) | N/A |
+
+除了 EventThread::Connection::postEvent() 运行在 mSFEventThread 中，剩下的所有的 Servant::method 都运行在 Main thread 中。
+
 
 
 | No. | Participant     | Class                       |
