@@ -87,6 +87,7 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 | 1   | IGraphicBufferProducer::queueBuffer() | MessageQueue::invalidate() | EventThread::requestNextVsync() |
 | 2   | MessageQueue::eventReceiver()         | INVALIDATE                 | SurfaceFlinger::signalRefresh() |
 | 3   | SurfaceFlinger::signalRefresh()       | MessageQueue::refresh()    | REFRESH                         |
+| 4   | ISurfaceComposer::captureScreen()     | MessageCaptureScreen       | TRANSACTION                     |
 
 * 当 Surface 调用 queueBuffer() 提交新帧的时候，在 Binder thread 触发的是 MessageQueue::invalidate() 消息。最终触发 EventThread::requestNextVsync() 消息。SurfaceFlinger 不是立刻将新帧绘制到显示屏幕上，而是等待下一个 VSYNC 信号到达才开始合成和显示操作。
 * 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 Main thread，MessageQueue::eventReceiver() 收到消息，就给自己发送 INVALIDATE 消息。
@@ -164,5 +165,5 @@ SurfaceFlinger Component Diagram ???
 1. [SurfaceFlinger and Hardware Composer](https://source.android.com/devices/graphics/arch-sf-hwc)
 1. [SurfaceTexture](https://source.android.com/devices/graphics/arch-st)
 1. [Android graphic system (SurfaceFlinger) : Design Pattern's perspective](https://www.slideshare.net/BinChen3/android-graphic-system-surface-flinger-patternsperspective-external-version)
-1. [Java多线程编程实战指南（设计模式篇）15.1 模式与模式间的联系](http://www.broadview.com.cn/book/506)
+1. [Java多线程编程实战指南（设计模式篇）](http://www.broadview.com.cn/book/506)
 
