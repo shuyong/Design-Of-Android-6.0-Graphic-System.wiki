@@ -97,14 +97,32 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 消息相关的各类的协作图：
 ![MessageQueue Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Queue%20Component%20Diagram.svg)
 
-从 Surface 调用 queueBuffer() 到触发 EventThread::requestNextVsync() 消息的处理流程在前面的[Listener 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#listener-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)章节中已经分析过，这里不再重复。
+从 Surface 调用 queueBuffer() 到触发 EventThread::requestNextVsync() 消息的处理流程在前面的[[Listener 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#listener-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)]章节中已经分析过，这里不再重复。
 
-从 mSFEventThread 发送 VSYNC 消息到 Main thread 处理 INVALIDATE 消息的处理流程在前面的[VSYNC 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#vsync-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)章节中已经分析过，这里不再重复。
+从 mSFEventThread 发送 VSYNC 消息到 Main thread 处理 INVALIDATE 消息的处理流程在前面的[[VSYNC 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#vsync-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)]章节中已经分析过，这里不再重复。
 
 MessageBase 接口(Interface)的处理流程的序列图如下：
 ![MessageBase Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Base%20Sequence%20Diagram.svg)
 
 ## 按照 Active Object 模式进行设计
+
+根据[[Java多线程编程实战指南（设计模式篇）](http://www.broadview.com.cn/book/506)]一书第8章的描述，Active Object 模式的主要参与者和职责如下：
+* Proxy: 负责对外暴露异步方法接口。
+  + asyncService: 该异步方法负责创建与该方法相应的 MethodRequest 参与者实例，并将其提交给 Scheduler 参与者实例。该方法的返回值是一个 Future 参与者实例，客户端代码可以通过它获得异步方法对应的任务的执行结果。
+* MethodRequest: 负责将客户端代码对 Proxy 实例的异步方法的调用封装为一个对象。该对象保留了异步方法的名称以及客户端代码传递的参数等上下文信息。它使得 Proxy 的异步方法的调用和执行分离成为可能。
+  + call: 根据其所属 MethodRequest 实例所包含的上下文信息调用 Servant 实例的相应方法。
+* ActivetionQueue: 缓冲区，用于临时存储由 Proxy 的异步方法被调用时所创建的 MethodRequest 实例。
+  + enqueue: 将 MethodRequest 实例放入缓冲区。
+  + dequeue: 从缓冲区中取出一个 MethodRequest 实例。
+* Scheduler: 负责将 Proxy 的异步方法所创建的 MethodRequest 实例存入其维护的缓冲区中，并根据一定的调度策略，对其维护的缓冲区中的 MethodRequest 实例进行执行。其调度策略可以根据实际需要来定，如 FIFO、LIFO 和根据 MethodRequest 中包含的信息所定的优先级等。
+  + enqueue: 接收一个 MethodRequest 实例，并将其存入缓冲区。
+  + dispatch: 反复地从缓冲区中取出 MethodRequest 实例进行执行。
+* Servant: 负责 Proxy 所暴露的异步方法的具体实现。
+  + doSomething: 执行 Proxy 所暴露的异步方法对应的任务。
+* Future: 负责存储和获取 Active Object 异步方法的执行结果。
+  + get: 获取异步方法对应的任务的执行结果。
+  + set: 设置异步方法对应的任务的执行结果。
+
 
 | No. | Participant     | Class                       |
 |:---:|-----------------|-----------------------------|
