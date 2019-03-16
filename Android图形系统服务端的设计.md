@@ -74,7 +74,7 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 | 7   | ISurfaceComposer::captureScreen()                 | SurfaceFlinger::captureScreen()              | captureScreen()            | MessageCaptureScreen                     |
 | 8   | SurfaceFlinger::initializeDisplays()              | SurfaceFlinger::onInitializeDisplays()       | onInitializeDisplays()     | MessageScreenInitialized                 |
 | 9   | SurfaceFlinger::signalRefresh()                   | MessageQueue::refresh()                      |                            | MessageQueue::refresh()                  |
-|10   | SurfaceFlinger::captureScreen(()                  | SurfaceFlinger::captureScreenImplLocked()    | captureScreenImplLocked()  | MessageQueue::invalidateTransactionNow() |
+|10   | SurfaceFlinger::captureScreen()                   | SurfaceFlinger::captureScreenImplLocked()    | captureScreenImplLocked()  | MessageQueue::invalidateTransactionNow() |
 |11   | MessageQueue::invalidate()                        | IDisplayEventConnection::requestNextVsync()  |                            | EventThread::requestNextVsync()          |
 |12   | MessageQueue::eventReceiver()                     | MessageQueue::Handler::dispatchInvalidate()  | handleMessageInvalidate()  | INVALIDATE                               |
 |13   | MessageQueue::refresh()                           | MessageQueue::Handler::dispatchRefresh()     | handleMessageRefresh()     | REFRESH                                  |
