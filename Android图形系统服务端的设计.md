@@ -111,7 +111,7 @@ MessageBase 接口(Interface)的处理流程的序列图如下：
   + asyncService: 该异步方法负责创建与该方法相应的 MethodRequest 参与者实例，并将其提交给 Scheduler 参与者实例。该方法的返回值是一个 Future 参与者实例，客户端代码可以通过它获得异步方法对应的任务的执行结果。
 * MethodRequest: 负责将客户端代码对 Proxy 实例的异步方法的调用封装为一个对象。该对象保留了异步方法的名称以及客户端代码传递的参数等上下文信息。它使得 Proxy 的异步方法的调用和执行分离成为可能。
   + call: 根据其所属 MethodRequest 实例所包含的上下文信息调用 Servant 实例的相应方法。
-* ActivetionQueue: 缓冲区，用于临时存储由 Proxy 的异步方法被调用时所创建的 MethodRequest 实例。
+* ActivationQueue: 缓冲区，用于临时存储由 Proxy 的异步方法被调用时所创建的 MethodRequest 实例。
   + enqueue: 将 MethodRequest 实例放入缓冲区。
   + dequeue: 从缓冲区中取出一个 MethodRequest 实例。
 * Scheduler: 负责将 Proxy 的异步方法所创建的 MethodRequest 实例存入其维护的缓冲区中，并根据一定的调度策略，对其维护的缓冲区中的 MethodRequest 实例进行执行。其调度策略可以根据实际需要来定，如 FIFO、LIFO 和根据 MethodRequest 中包含的信息所定的优先级等。
