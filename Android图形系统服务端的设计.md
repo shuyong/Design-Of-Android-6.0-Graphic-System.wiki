@@ -120,6 +120,13 @@ MessageBase 接口(Interface)的处理流程的序列图如下：
   + get: 获取异步方法对应的任务的执行结果。
   + set: 设置异步方法对应的任务的执行结果。
 
+Active Object 模式的主要参与者之间的关系：
+![Active Object Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram.svg)
+
+Active Object 模式的主要参与者的调用序列：
+![Active Object Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram.svg)
+
+
 | No. | Client                                       | Interface                                         | Proxy                                        | MethodRequest::call                      | ActivationQueue::enqueue    | ActivationQueue::dequeue    | Scheduler::enqueue       | Scheduler::dispatch | Servant::method                                     | Future::get                       |
 |:---:|----------------------------------------------|---------------------------------------------------|----------------------------------------------|------------------------------------------|-----------------------------|-----------------------------|--------------------------|---------------------|-----------------------------------------------------|-----------------------------------|
 | 1   | Surface::queueBuffer()                       | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                    | EventThread::requestNextVsync()          | Condition::broadcast()      | Condition::wait()           | pthread_cond_broadcast() | pthread_cond_wait() | EventThread::Connection::postEvent()                | N/A                               |
@@ -147,7 +154,7 @@ MessageBase 接口(Interface)的处理流程的序列图如下：
 | 5   | Servant         | SurfaceFlinger              |
 | 6   | Future          | MessageBase                 |
 
-
+## 架构设计与组合模式
 
 
 
