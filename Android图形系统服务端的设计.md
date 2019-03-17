@@ -154,6 +154,14 @@ Active Object 模式的主要参与者的调用序列：
 | 5   | Servant         | SurfaceFlinger              |
 | 6   | Future          | MessageBase                 |
 
+类的关系图：
+![Active Object Class Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20SurfaceComposerClient.svg)
+
+序列图：
+![Active Object Sequence Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram%20-%20SurfaceComposerClient.svg)
+
+
+
 ## 架构设计与组合模式
 
 
