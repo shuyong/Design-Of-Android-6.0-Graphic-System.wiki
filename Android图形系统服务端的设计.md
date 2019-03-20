@@ -47,7 +47,7 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 ```
 
 循环代码里表明上只处理3个消息：
-* INVALIDATE: 代表 VSYNC 信号到达。主线程先批量处理客户端的事务(transaction)请求，再锁定(latch)各层的 Buffer。最后给自己发送一个 REFRESH 消息。
+* INVALIDATE: 代表 VSYNC 信号到达。主线程先批量处理客户端的事务(transaction)请求，再锁定(latch)各层的 Buffer。最后给自己发送一个 REFRESH 消息。这样做主要是为了使得功能区域的边界清晰，所以把处理流程分段。这是应用了 Command Pattern。
 * REFRESH: 主线程进行实际的合成工作。
 * TRANSACTION: 通常的事务(transaction)处理是在 VSYNC 信号到达时批量处理。但是客户的 CaptureScreen 请求是异步到达，而事务(transaction)处理也会影响实际的显示效果，所以也需要立即处理当前积留的事务(transaction)。主线程就给自己发送一个 TRANSACTION 消息，同步处理完当前积留的事务(transaction)再截取屏幕内容。
 
@@ -57,7 +57,7 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 * 在 Client / Server 模式下，跨进程的消息。接口(Interface)是 MessageBase。从 Binder thread 向 Main thread 发送。
 * 由 queueBuffer() 操作触发的 requestNextVsync() 消息。从 Binder thread 向 EventThread 发送。
 * 由 EventThread 向 Main thread 发送的 VSYNC(INVALIDATE) 消息。
-* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。这样做主要是为了使得功能区域的边界清晰，所以把处理流程分段。这是应用了 Command Pattern。
+* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。
 
 而跨进程的消息，也就是 MessageBase 的具体实现有:
 * MessageCreateLayer
@@ -142,7 +142,8 @@ Active Object 模式的主要参与者之间的关系的示意图如下：
 Active Object 模式的主要参与者的常见调用序列如下：
 ![Active Object Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram.svg)
 
-对应到前面的11种消息和传递路径，就有如下的角色和职责划分：
+对应到前面的11种消息和传递路径，就有如下表格的角色和职责划分。其中的 Servant 角色，除了 EventThread::Connection::postEvent() 运行在 mSFEventThread 中，剩下的所有的 Servant::method，也就是 SurfaceFlinger 中的方法，都运行在 Main thread 中。
+
 | No. | Client                                       | Interface                                         | Proxy                                    | MethodRequest::call                 | ActivationQueue::enqueue    | ActivationQueue::dequeue    | Scheduler::enqueue       | Scheduler::dispatch | Servant::method                                     | Future::get                       |
 |:---:|----------------------------------------------|---------------------------------------------------|------------------------------------------|-------------------------------------|-----------------------------|-----------------------------|--------------------------|---------------------|-----------------------------------------------------|-----------------------------------|
 | 1   | Surface::queueBuffer()                       | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                | EventThread::requestNextVsync()     | Condition::broadcast()      | Condition::wait()           | pthread_cond_broadcast() | pthread_cond_wait() | EventThread::Connection::postEvent()                | N/A                               |
@@ -156,8 +157,6 @@ Active Object 模式的主要参与者的常见调用序列如下：
 | 9   | EventThread::Connection::postEvent(VSYNC)    | (inside of process)                               | MessageQueue::eventReceiver(VSYNC)       | MessageQueue::INVALIDATE            | MessageQueue::Handler::dispatchInvalidate()  | MessageQueue::Handler::handleMessage(INVALIDATE)  | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(INVALIDATE)  | N/A |
 |10   | SurfaceFlinger::signalRefresh()              | (inside of process)                               | MessageQueue::refresh()                  | MessageQueue::REFRESH               | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::Handler::handleMessage(REFRESH)     | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(REFRESH)     | N/A |
 |11   | ScreenshotClient::capture()                  | ISurfaceComposer::captureScreen()                 | MessageQueue::invalidateTransactionNow() | MessageQueue::TRANSACTION           | MessageQueue::Handler::dispatchTransaction() | MessageQueue::Handler::handleMessage(TRANSACTION) | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(TRANSACTION) | N/A |
-
-其中的 Servant 角色，除了 EventThread::Connection::postEvent() 运行在 mSFEventThread 中，剩下的所有的 Servant::method，也就是 SurfaceFlinger 中的方法，都运行在 Main thread 中。
 
 在 SurfaceFlinger 程序里应用到的 Active Object 模式，是一个根据应用特点高度定制的 Active Object 模式。在上表里的角色划分可知，有些类在不同的路径中有不同的角色。整个 Active Object 模式的设计，大概有3种模型。
 
