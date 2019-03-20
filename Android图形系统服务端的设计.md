@@ -28,7 +28,7 @@ Architectural Patterns for Concurrency
 
 # SurfaceFlinger 的总体设计
 
-如果有谁研读 SurfaceFlinger 程序的代码，不被里面庞杂臃肿的类，还有类之间相互调用的关系所迷惑，那他就没有认真读代码。
+如果有谁研读 SurfaceFlinger 程序的代码，不被里面众多庞杂臃肿的类，还有类与类之间迷宫一样相互调用的关系所迷惑，那他就没有认真读代码。
 
 要想分析 SurfaceFlinger 程序的设计，从进程/线程间的消息流动，以及基于模式(pattern)的设计这两方面入手，也许能找到一条出路。
 
@@ -36,13 +36,30 @@ Architectural Patterns for Concurrency
 
 SurfaceFlinger 程序的总体设计，是按照 Active Object 模式进行设计的。其中的 MessageQueue 类，就是内部消息汇总和分发的地方，也就是人们常说的消息泵(message pump)。
 
-在 SurfaceFlinger 程序中主要有下列类型的消息：
+SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
+```C++
+00) SurfaceFlinger::run()
+  01) SurfaceFlinger::waitForEvent()
+    02) MessageQueue::waitMessage()
+      03) Looper::pollOnce(-1)
+        04) epoll_wait
+        04) MessageQueue::Handler::handleMessage(MessageType)
+```
+
+循环代码里表明上只处理3个消息：
+* INVALIDATE: 代表 VSYNC 信号到达。主线程先批量处理客户端的事务(transaction)请求，再锁定(latch)各层的 Buffer。最后给自己发送一个 REFRESH 消息。
+* REFRESH: 主线程进行实际的合成工作。
+* TRANSACTION: 通常的事务(transaction)处理是在 VSYNC 信号到达时批量处理。但是客户的 CaptureScreen 请求是异步到达，而事务(transaction)处理也会影响实际的显示效果，所以也需要立即处理当前积留的事务(transaction)。主线程就给自己发送一个 TRANSACTION 消息，同步处理完当前积留的事务(transaction)再截取屏幕内容。
+
+但是，在 Android 提供的 Looper 类中，还有一种 Message-MessageHandler 绑定方式的消息处理机制，在每次循环，在 Looper::pollOnce() 方法中得到处理。继承至 MessageHandler 接口的 MessageBase 与 MessageQueue::Handler 都是用这个机制在主线程的循环里得到处理。
+
+最终，再加上 VSYNC 信号的处理，在 SurfaceFlinger 程序中主要有下列类型的消息：
 * 在 Client / Server 模式下，跨进程的消息。接口(Interface)是 MessageBase。从 Binder thread 向 Main thread 发送。
 * 由 queueBuffer() 操作触发的 requestNextVsync() 消息。从 Binder thread 向 EventThread 发送。
 * 由 EventThread 向 Main thread 发送的 VSYNC(INVALIDATE) 消息。
 * Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。这样做主要是为了使得功能区域的边界清晰，所以把处理流程分段。这是应用了 Command Pattern。
 
-MessageBase 的具体实现有:
+而跨进程的消息，也就是 MessageBase 的具体实现有:
 * MessageCreateLayer
 * MessageDestroyGLTexture
 * MessageSetActiveConfig
@@ -60,8 +77,7 @@ MessageBase 的具体实现有:
 | 3   | ComposerService       | ISurfaceComposer        | SurfaceFlinger | Binder thread  | Cross process |
 | 4   | SurfaceFlinger        | IDisplayEventConnection | EventThread    | mSFEventThread | Cross thread  |
 
-
-SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 SurfaceFlinger's main thread 中。上述运行在其它线程中的对象和主线程里的 SurfaceFlinger 是通过下面的消息和路径进行交互：
+SurfaceFlinger 主线程中的代码的最主要的功能就是合成 Layer。上述运行在其它线程中的对象和 SurfaceFlinger 对象就是通过下面11种消息和传递路径进行交互：
 
 | No. | Caller                                            | Callee                                   | Message                         | SurfaceFlinger method              |
 |:---:|---------------------------------------------------|------------------------------------------|---------------------------------|------------------------------------|
@@ -77,7 +93,7 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 |10   | SurfaceFlinger::signalRefresh()                   | MessageQueue::refresh()                  | MessageQueue::REFRESH           | onMessageReceived(REFRESH)         |
 |11   | ISurfaceComposer::captureScreen()                 | MessageQueue::invalidateTransactionNow() | MessageQueue::TRANSACTION       | onMessageReceived(TRANSACTION)     |
 
-上述与合成操作相关的消息是串联激发的：
+其中与合成操作相关的消息是串联激发的：
 
 | No. | Caller                                    | Message                         | Message                  |
 |:---:|-------------------------------------------|---------------------------------|--------------------------|
@@ -91,14 +107,14 @@ SurfaceFlinger 的最主要的功能就是合成 Layer。代码运行在 Surface
 * 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻调用 handleMessageRefresh() 对已经锁定的 Layer 进行实际的合成和显示操作。
 * 上述的执行步骤，是一个比较典型的 Command Pattern。
 
-消息相关的各类的协作图：
+与消息相关的各类的协作图如下：
 ![MessageQueue Component Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Queue%20Component%20Diagram.svg)
 
 从 Surface 调用 queueBuffer() 到触发 EventThread::requestNextVsync() 消息的处理流程在前面的[[Listener 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#listener-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)]章节中已经分析过，这里不再重复。
 
 从 mSFEventThread 发送 VSYNC 消息到 Main thread 处理 INVALIDATE 消息的处理流程在前面的[[VSYNC 消息的流动](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#vsync-%E6%B6%88%E6%81%AF%E7%9A%84%E6%B5%81%E5%8A%A8)]章节中已经分析过，这里不再重复。
 
-MessageBase 接口(Interface)的处理流程的序列图如下：
+MessageBase 接口(Interface)的抽象处理流程的序列图如下：
 ![MessageBase Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Base%20Sequence%20Diagram.svg)
 
 ## 按照 Active Object 模式进行设计
@@ -120,13 +136,13 @@ MessageBase 接口(Interface)的处理流程的序列图如下：
   + get: 获取异步方法对应的任务的执行结果。
   + set: 设置异步方法对应的任务的执行结果。
 
-Active Object 模式的主要参与者之间的关系：
+Active Object 模式的主要参与者之间的关系的示意图如下：
 ![Active Object Class Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram.svg)
 
-Active Object 模式的主要参与者的调用序列：
+Active Object 模式的主要参与者的常见调用序列如下：
 ![Active Object Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram.svg)
 
-
+对应到前面的11种消息和传递路径，就有如下的角色和职责划分：
 | No. | Client                                       | Interface                                         | Proxy                                    | MethodRequest::call                 | ActivationQueue::enqueue    | ActivationQueue::dequeue    | Scheduler::enqueue       | Scheduler::dispatch | Servant::method                                     | Future::get                       |
 |:---:|----------------------------------------------|---------------------------------------------------|------------------------------------------|-------------------------------------|-----------------------------|-----------------------------|--------------------------|---------------------|-----------------------------------------------------|-----------------------------------|
 | 1   | Surface::queueBuffer()                       | IGraphicBufferProducer::queueBuffer()             | Layer::onFrameAvailable()                | EventThread::requestNextVsync()     | Condition::broadcast()      | Condition::wait()           | pthread_cond_broadcast() | pthread_cond_wait() | EventThread::Connection::postEvent()                | N/A                               |
@@ -141,30 +157,65 @@ Active Object 模式的主要参与者的调用序列：
 |10   | SurfaceFlinger::signalRefresh()              | (inside of process)                               | MessageQueue::refresh()                  | MessageQueue::REFRESH               | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::Handler::handleMessage(REFRESH)     | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(REFRESH)     | N/A |
 |11   | ScreenshotClient::capture()                  | ISurfaceComposer::captureScreen()                 | MessageQueue::invalidateTransactionNow() | MessageQueue::TRANSACTION           | MessageQueue::Handler::dispatchTransaction() | MessageQueue::Handler::handleMessage(TRANSACTION) | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(TRANSACTION) | N/A |
 
-除了 EventThread::Connection::postEvent() 运行在 mSFEventThread 中，剩下的所有的 Servant::method 都运行在 Main thread 中。
+其中的 Servant 角色，除了 EventThread::Connection::postEvent() 运行在 mSFEventThread 中，剩下的所有的 Servant::method，也就是 SurfaceFlinger 中的方法，都运行在 Main thread 中。
 
+在 SurfaceFlinger 程序里应用到的 Active Object 模式，是一个根据应用特点高度定制的 Active Object 模式。在上表里的角色划分可知，有些类在不同的路径中有不同的角色。整个 Active Object 模式的设计，大概有3种模型。
 
+### 外部消息的处理流程
 
-| No. | Participant     | Class                       |
-|:---:|-----------------|-----------------------------|
-| 1   | Proxy           | Client                      |
-| 2   | MethodRequest   |                             |
-| 3   | ActivationQueue | MessageQueue                |
-| 4   | Scheduler       | SurfaceFlinger(main thread) |
-| 5   | Servant         | SurfaceFlinger              |
-| 6   | Future          | MessageBase                 |
+跨进程的外部消息的处理流程，也就是事务(transaction)处理流程，是最经典的 Active Object 模式。
 
-外部消息相关的类的关系图：
+我们以 MessageCreateLayer 消息处理流程来看 Active Object 模式的设计。其中各类的角色划分如下：
+
+| No. | Participant     | Class                 |
+|:---:|-----------------|-----------------------|
+| 0   | Client          | SurfaceComposerClient |
+| 1   | Proxy           | Client                |
+| 2   | MethodRequest   | MessageCreateLayer    |
+| 3   | ActivationQueue | MessageQueue          |
+| 4   | Scheduler       | Looper                |
+| 5   | Servant         | SurfaceFlinger        |
+| 6   | Future          | MessageCreateLayer    |
+
+外部消息相关的类的关系图如下：
 ![Active Object Class Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20SurfaceComposerClient.svg)
 
-外部消息相关的调用序列图：
+外部消息相关的调用序列图如下：
 ![Active Object Sequence Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram%20-%20SurfaceComposerClient.svg)
+
+### VSYNC 消息的处理流程
+
+VSYNC 消息的处理流程不是很明显的 Active Object 模式。但是从设计中也可以看到线程的相互间的影响和消息的串联触发关系。
+
+| No. | Participant     | Class                   |
+|:---:|-----------------|-------------------------|
+| 0   | Client          | Surface                 |
+| 1   | Proxy           | Layer                   |
+| 2   | MethodRequest   | EventThread             |
+| 3   | ActivationQueue | Condition               |
+| 4   | Scheduler       | pthread                 |
+| 5   | Servant         | EventThread::Connection |
+| 6   | Future          | N/A                     |
 
 VSYNC 相关的类的关系图：
 ![Active Object Class Diagram - EventThread](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20EventThread.svg)
 
 VSYNC 相关的调用序列图：
 ![Active Object Sequence Diagram - EventThread](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Sequence%20Diagram%20-%20EventThread.svg)
+
+### 内部消息的处理流程
+
+内部消息的处理流程不是很典型的 Active Object 模式。但是从设计中也可以看到消息的串联触发关系，以及批量处理事务(Commit transaction)的时机，也就是处理外部消息的时机，是在 VSYNC 消息到达之后。
+
+| No. | Participant     | Class                   |
+|:---:|-----------------|-------------------------|
+| 0   | Client          | EventThread::Connection |
+| 1   | Proxy           | MessageQueue            |
+| 2   | MethodRequest   | MessageQueue::enum      |
+| 3   | ActivationQueue | MessageQueue::Handler   |
+| 4   | Scheduler       | Looper                  |
+| 5   | Servant         | SurfaceFlinger          |
+| 6   | Future          | N/A                     |
 
 内部消息相关的类的关系图：
 ![Active Object Class Diagram - internal](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20internal.svg)
