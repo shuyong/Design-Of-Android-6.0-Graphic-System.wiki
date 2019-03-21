@@ -4,9 +4,9 @@
 
 要想分析 SurfaceFlinger 程序的设计，从进程/线程间的消息流动，以及基于模式(pattern)的设计这两方面入手，也许能找到一条出路。
 
-## SurfaceFlinger 中消息
+## SurfaceFlinger 中消息与传递路径
 
-SurfaceFlinger 程序的总体设计，是按照 Active Object 模式进行设计的。其中的 MessageQueue 类，就是内部消息汇总和分发的地方，也就是人们常说的消息泵(message pump)。
+SurfaceFlinger 程序的总体设计，是按照 Active Object 模式进行设计的。其中的 MessageQueue 类，就是内部消息汇总和分发的地方，也就是开发者常说的消息泵(message pump)。
 
 SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 ```C++
@@ -18,10 +18,10 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
         04) MessageQueue::Handler::handleMessage(MessageType)
 ```
 
-循环代码里表明上只处理3个消息：
+循环代码里表面上只处理3个消息：
 * INVALIDATE: 代表 VSYNC 信号到达。主线程先批量处理客户端的事务(transaction)请求，再锁定(latch)各层的 Buffer。最后给自己发送一个 REFRESH 消息。这样做主要是为了使得功能区域的边界清晰，所以把处理流程分段。这是应用了 Command Pattern。
 * REFRESH: 主线程进行实际的合成工作。
-* TRANSACTION: 通常的事务(transaction)处理是在 VSYNC 信号到达时批量处理。但是客户的 CaptureScreen 请求是异步到达，而事务(transaction)处理也会影响实际的显示效果，所以也需要立即处理当前积留的事务(transaction)。主线程就给自己发送一个 TRANSACTION 消息，同步处理完当前积留的事务(transaction)再截取屏幕内容。
+* TRANSACTION: 通常的事务(transaction)处理是在 VSYNC 信号到达时批量处理。但是客户的 CaptureScreen 请求是异步到达，而事务(transaction)处理也会影响实际的显示效果，所以需要立即处理当前积留的事务(transaction)。主线程就给自己发送一个 TRANSACTION 消息，同步处理完当前积留的事务(transaction)后再截取屏幕内容。
 
 但是，在 Android 提供的 Looper 类中，还有一种 Message-MessageHandler 绑定方式的消息处理机制，在每次循环，在 Looper::pollOnce() 方法中得到处理。继承至 MessageHandler 接口的 MessageBase 与 MessageQueue::Handler 都是用这个机制在主线程的循环里得到处理。
 
@@ -49,7 +49,7 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 | 3   | ComposerService       | ISurfaceComposer        | SurfaceFlinger | Binder thread  | Cross process |
 | 4   | SurfaceFlinger        | IDisplayEventConnection | EventThread    | mSFEventThread | Cross thread  |
 
-SurfaceFlinger 主线程中的代码的最主要的功能就是合成 Layer。上述运行在其它线程中的对象和 SurfaceFlinger 对象就是通过下面11种消息和传递路径进行交互：
+SurfaceFlinger 主线程中的代码的最主要的功能就是合成 Layer，运行在 Main thread 中。上述运行在其它线程中的对象和 SurfaceFlinger 对象就是通过下面11种消息和传递路径进行交互：
 
 | No. | Caller                                            | Callee                                   | Message                         | SurfaceFlinger method              |
 |:---:|---------------------------------------------------|------------------------------------------|---------------------------------|------------------------------------|
@@ -130,7 +130,7 @@ Active Object 模式的主要参与者的常见调用序列如下：
 |10   | SurfaceFlinger::signalRefresh()              | (inside of process)                               | MessageQueue::refresh()                  | MessageQueue::REFRESH               | MessageQueue::Handler::dispatchRefresh()     | MessageQueue::Handler::handleMessage(REFRESH)     | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(REFRESH)     | N/A |
 |11   | ScreenshotClient::capture()                  | ISurfaceComposer::captureScreen()                 | MessageQueue::invalidateTransactionNow() | MessageQueue::TRANSACTION           | MessageQueue::Handler::dispatchTransaction() | MessageQueue::Handler::handleMessage(TRANSACTION) | Looper::sendMessage() | Looper::pollOnce() | SurfaceFlinger::onMessageReceived(TRANSACTION) | N/A |
 
-在 SurfaceFlinger 程序里应用到的 Active Object 模式，是一个根据应用特点高度定制的 Active Object 模式。在上表里的角色划分可知，有些类在不同的路径中有不同的角色。在 SurfaceFlinger 程序中整个 Active Object 模式的设计，大概有3种模型。
+在 SurfaceFlinger 程序里应用到的 Active Object 模式，是一个根据其应用特点高度定制的 Active Object 模式。在上表里的角色划分可知，有些类在不同的路径中有不同的角色。在 SurfaceFlinger 程序中整个 Active Object 模式的设计，大概有3种模型。
 
 ### VSYNC 消息的处理流程
 
@@ -149,7 +149,7 @@ VSYNC 消息的处理流程不是很明显的 Active Object 模式。但是从�
 VSYNC 相关的类的关系图：
 ![Active Object Class Diagram - EventThread](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20EventThread.svg)
 
-VSYNC 相关的调用序列图：
+VSYNC 相关的类的调用序列图：
 ![Active Object Sequence Diagram - EventThread](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Sequence%20Diagram%20-%20EventThread.svg)
 
 ### 内部消息的处理流程
@@ -169,7 +169,7 @@ VSYNC 相关的调用序列图：
 内部消息相关的类的关系图：
 ![Active Object Class Diagram - internal](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20internal.svg)
 
-内部消息相关的调用序列图：
+内部消息相关的类的调用序列图：
 ![Active Object Sequence Diagram - internal](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Sequence%20Diagram%20-%20internal.svg)
 
 ### 外部消息的处理流程
@@ -191,7 +191,7 @@ VSYNC 相关的调用序列图：
 外部消息相关的类的关系图如下：
 ![Active Object Class Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Class%20Diagram%20-%20SurfaceComposerClient.svg)
 
-外部消息相关的调用序列图如下：
+外部消息相关的类的调用序列图如下：
 ![Active Object Sequence Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram%20-%20SurfaceComposerClient.svg)
 
 ## 架构设计与组合模式
@@ -201,7 +201,7 @@ VSYNC 相关的调用序列图：
 * 同时客户端软件提交的事务请求也需要尽快响应。这些请求数量大，同时又大多是耗时不长的功能。
 * 在现代的 SoC 大多是多核异构解决方案，为并发设计提供了可能。同时，GPU 和 HWComposer 硬件的操作特点，最好是批量和同步完成。
 
-Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，对应到并发架构模式(Architectural Patterns for Concurrency)，就是半同步/半异步(Half-sync/Half-async)模式。Active Object 模式和 Half-sync/Half-async 模式属于架构模式，它们两个属于对同一件事情不同视角的描述。半同步/半异步(Half-sync/Half-async)模式是一个分层架构。它包含三个层次：异步任务层、同步任务层和队列层。半同步/半异步(Half-sync/Half-async)模式的核心思想是如何将系统中的任务进行恰当的分解，使各个子任务落入合适的层次中。在 SurfaceFlinger 里，Surface 发送来的请求，数量大，又是轻量级，所以需要异步处理，以提高响应度。对合成操作，要求一致性高，又是重量级，所以在同步任务里完成。
+Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，对应到并发架构模式(Architectural Patterns for Concurrency)，就是半同步/半异步(Half-sync/Half-async)模式。Active Object 模式和 Half-sync/Half-async 模式，它们两个是对同一件事情不同视角的描述。半同步/半异步(Half-sync/Half-async)模式是一个分层架构。它包含三个层次：异步任务层、同步任务层和队列层。半同步/半异步(Half-sync/Half-async)模式的核心思想是如何将系统中的任务进行恰当的分解，使各个子任务落入合适的层次中。在 SurfaceFlinger 里，Surface 发送来的请求，数量大，又是轻量级，所以需要异步处理，以提高响应度。对合成操作，要求一致性高，又是重量级，所以在同步任务里完成。
 
 再回到设计模式。Android 图形系统最根本的就是 Producer-Consumer 模式。而 Active Object 模式就是 Producer-Consumer 模式的一种变种。同样的， Thread Pool 模式也是 Producer-Consumer 模式的一种变种。在 SurfaceFlinger 程序里同样应用了 Thread Pool 设计模式。
 
@@ -228,6 +228,7 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 * 跨进程接口(Interface)的实现，应用了 Proxy 模式和 Observer 模式。
 * 对 VSYNC 信号的处理，应用了命令模式(Command Pattern)。
 * 在 Active Object 模式中，为获取异步任务的结果，应用了 Promise 模式。
+* 对应 Active Object 模式，一般同时会应用 Monitor Object 模式。在 SurfaceFlinger 程序里，这个模式并不明显，但也通过 Mutex 类来保护危险区域的代码。保证在多核条件下，在任一时间内，只有唯一的公共的成员方法，被唯一的线程所执行。
 * 对于 Thread Pool 模式的结束，应用了 Two-phase Termination 模式。
 
 总之，像 SurfaceFlinger 这样有着复杂需求的大程序里，要根据应用特点，需要应用多种设计模式，才能可靠高效地实现需求。
