@@ -484,7 +484,7 @@ Main Thread: SurfaceFlinger as client side
 
 至此，就完成了 HW VSYNC 信号向 SW VSYNC 信号的转换和发射，以及 VSYNC 信号的最终用户(app & sf)的接收过程。
 
-这样，应用程序、SurfaceFliner 和显示设备三者就在 VSYNC 信号指挥下按照统一的节拍进行工作，这就是 Choreographer 项目的目标。Choreographer ，翻译过来就是编舞者，项目如其名。
+这样，应用程序、SurfaceFliner 和显示设备三者就在 VSYNC 信号指挥下按照统一的节拍进行工作，这就是 Choreographer 项目的目标。Choreographer，翻译过来就是编舞者，项目如其名。
 
 因为在文档里用到 VSYNC 的术语比较多，下面对本文里的 VSYNC 术语做一个总结：
 * HW VSYNC : 由显示设备提供的硬件信号，表示缓冲区里的内容可以安全送往显示设备上。在 Android 文档里也成为 HW_VSYNC_0。
@@ -1170,7 +1170,7 @@ VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到�
 相关的调用序列图如下：
 ![Stage Linker](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/general-design/SurfaceFlinger%20Sequence%20Diagram%20-%20Linker.svg)
 
-前面强调过：内容生产阶段的节拍由 Application 来决定的；内容消费阶段的节拍由 VSYNC 信号决定。那两个阶段的工作节拍的协调，就是编舞者(Choreographer) 项目要解决的问题。如同在一条有多个红绿灯的交通大道，红绿灯之间要协调，才能使得车流顺畅不阻塞。只有流水线上各个工作节拍相协调，才能使得流水线不会出现大的阻塞和性能抖动情况。
+前面强调过：内容生产阶段的节拍由 Application 来决定的；内容消费阶段的节拍由 VSYNC 信号决定。那两个阶段的工作节拍的协调，就是编舞者(Choreographer)项目要解决的问题。如同在一条有多个红绿灯的交通大道，红绿灯之间要协调，才能使得车流顺畅不阻塞。只有流水线上各个工作节拍相协调，才能使得流水线不会出现大的阻塞和性能抖动情况。
 
 回过头看，Application 要想 UI 显示顺滑，就要适应 VSYNC 的工作模式。VSYNC 以 60HZ 频率工作，Application 以 120HZ 频率生产内容是没有意义的。同时，具有复杂 UI 内容的 Application，如动作游戏，如果生产一帧的内容时间太长，最好使内容生产分段，每段的时间控制在 16.67ms 以内，则 UI 显示就会顺滑很多。
 
@@ -1183,7 +1183,7 @@ VirtualDisplaySurface 管理的是普通的 GraphicBuffer。图形流水线到�
 
 消费循环，将所有在显示区域能看到内容的 Layer 进行合成。从 DisplayDevice 类开始，最后到达 DisplaySurface 接口(Interface)的实现。每个显示设备对应一个 BufferQueue。这阶段的工作节拍就是定时的 VSYNC 信号。FramebufferSurface 类是 DisplaySurface 接口(Interface)的一个实现。LCD 显示设备就是用 DisplayDevice-FramebufferSurface 这一对生产-消费关系来表达。
 
-因为内容的生产是随机和异步的，而内容消费，也就是显示设备的工作原理是基于 VSYNC 信号的，是定时的。如果生产和消费在一个循环里，则有可能内容的到达会打断合成操作，从而造成显示内容的撕裂；也有可能耗时的合成操作阻塞了内容的到达，从而阻塞了生产。所以为了显示顺滑，将生产-消费分成了两个阶段。同时为了显示更顺滑，生产循环和消费循环的工作节拍要用 VSYNC 信号协调，如同大马路上的红绿灯要协调一样。这就是编舞者(Choreographer) 项目要解决的问题。
+因为内容的生产是随机和异步的，而内容消费，也就是显示设备的工作原理是基于 VSYNC 信号的，是定时的。如果生产和消费在一个循环里，则有可能内容的到达会打断合成操作，从而造成显示内容的撕裂；也有可能耗时的合成操作阻塞了内容的到达，从而阻塞了生产。所以为了显示顺滑，将生产-消费分成了两个阶段。同时为了显示更顺滑，生产循环和消费循环的工作节拍要用 VSYNC 信号协调，如同大马路上的红绿灯要协调一样。这就是编舞者(Choreographer)项目要解决的问题。
 
 为了在多核异构系统中提高并行的效率，Android 系统引入了显式同步机制。在图形系统中，主要有这3类同步栅栏(Fence):
 * 获取栅栏(Acquire fence)。每层(Layer)一个。代表着该 GraphicBuffer 承载的内容生成结束，HWComposer 可以进行读取。
