@@ -23,15 +23,11 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 * REFRESH: 主线程进行实际的合成工作。
 * TRANSACTION: 通常的事务(transaction)处理是在 VSYNC 信号到达时批量处理。但是客户的 CaptureScreen 请求是异步到达，而事务(transaction)处理也会影响实际的显示效果，所以需要立即处理当前积留的事务(transaction)。主线程就给自己发送一个 TRANSACTION 消息，同步处理完当前积留的事务(transaction)后再截取屏幕内容。
 
-但是，在 Android 提供的 Looper 类中，还有一种 Message-MessageHandler 绑定方式的消息处理机制，在每次循环，在 Looper::pollOnce() 方法中得到处理。继承至 MessageHandler 接口的 MessageBase 与 MessageQueue::Handler 都是用这个机制在主线程的循环里得到处理。
+但是，在 Android 提供的 Looper 类中，都是一种 Message-MessageHandler 绑定方式的消息处理机制，在每次循环，在 Looper::pollOnce() 方法中得到处理。本质上，继承至 MessageHandler 接口的 MessageBase 与 MessageQueue::Handler 都是用这个机制在主线程的循环里处理消息。
 
-最终，再加上 VSYNC 信号的处理，在 SurfaceFlinger 程序中主要有下列类型的消息：
-* 在 Client / Server 模式下，跨进程的消息。接口(Interface)是 MessageBase。从 Binder thread 向 Main thread 发送。
-* 由 queueBuffer() 操作触发的 requestNextVsync() 消息。从 Binder thread 向 EventThread 发送。
-* 由 EventThread 向 Main thread 发送的 VSYNC(INVALIDATE) 消息。
-* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。
+INVALIDATE / REFRESH / TRANSACTION 这3个消息，用的是 MessageQueue::Handler 处理路径。
 
-而跨进程的消息，也就是 MessageBase 的具体实现有:
+而跨进程的消息，用的是 MessageBase 处理路径。MessageBase 接口(Interface)的具体实现有:
 * MessageCreateLayer
 * MessageDestroyGLTexture
 * MessageSetActiveConfig
@@ -40,7 +36,13 @@ SurfaceFlinger 程序的主线程，是一个传统的消息处理循环：
 * MessageCaptureScreen
 * MessageCleanUpList
 
-由前面的章节分析可知，在 SurfaceFlinger 中，在 Client / Server 模式下，跨越进程/线程的接口(Interface)的应用如下：
+最终，再加上 VSYNC 信号的处理，在 SurfaceFlinger 程序中主要有下列类型的消息：
+* 在 Client / Server 模式下，跨进程的消息，是 MessageBase 处理路径。从 Binder thread 向 Main thread 发送。
+* 由 queueBuffer() 操作触发的 requestNextVsync() 消息。从 Binder thread 向 EventThread 发送。
+* 由 EventThread 向 Main thread 发送的 VSYNC(INVALIDATE) 消息。MessageQueue::Handler 处理路径。
+* Main thread 自己向自己发送的消息：REFRESH & TRANSACTION。MessageQueue::Handler 处理路径。
+
+由前面的章节分析可知，在 SurfaceFlinger 中，在 Client / Server 模式下，跨越进程/线程的接口(Interface)的调用路径如下：
 
 | No. |   Client's Class      | Interface               | Server's Class | Running on     | Cross type    |
 |:---:|-----------------------|-------------------------|----------------|----------------|---------------|
