@@ -255,8 +255,136 @@ SurfaceFlinger Component Diagram ???
 # RenderEngine 类的设计
 
 
-# 算法
-合成流程中的算法
+# 合成流程中的算法
+
+这里简单回顾在 Main thread 中合成操作相关的消息处理流程，就是为了处理这3个消息：
+* INVALIDATE
+* REFRESH
+* TRANSACTION
+```C++
+00) SurfaceFlinger::run() - Main thread
+  01) SurfaceFlinger::waitForEvent()
+    02) MessageQueue::waitMessage()
+      03) Looper::pollOnce(-1)
+        04) epoll_wait
+        04) MessageQueue::Handler::handleMessage(MessageType)
+          05) case INVALIDATE:
+          05) case REFRESH:
+          05) case TRANSACTION:
+```
+
+VSYNC 信号到达后，会进行 INVALIDATE 消息处理，接着会触发 REFRESH 消息，在下一个循环中会进行 REFRESH 消息处理：
+```C++
+case INVALIDATE:
+03) Looper::pollOnce(-1)
+  04) epoll_wait
+  04) MessageQueue::cb_eventReceiver()
+    05) MessageQueue::eventReceiver()
+      06) MessageQueue::Handler::dispatchInvalidate()
+        07) Looper::sendMessage(MessageQueue::INVALIDATE)
+
+next loop:
+03) Looper::pollOnce(-1)
+  04) epoll_wait
+  04) MessageQueue::Handler::handleMessage(MessageQueue::INVALIDATE)
+    05) SurfaceFlinger::onMessageReceived(MessageQueue::INVALIDATE)
+      06) SurfaceFlinger::handleMessageTransaction()
+        07) SurfaceFlinger::handleTransaction()
+          08) SurfaceFlinger::handleTransactionLocked()
+            09) Traversal of the children, perform the transaction for each of them if needed
+            09) Perform display own transactions if needed
+            09) Walk through all the layers in currentLayers, and update their transform hint.
+            09) Perform our own transaction if needed
+            09) some layers might have been removed, so we need to update the regions they're exposing.
+            09) SurfaceFlinger::commitTransaction()
+              10) // Notify removed layers now that they can't be drawn from
+              10) mLayersPendingRemoval[i]->onRemoved();
+              10) Condition::broadcast()
+          08) // here the transaction has been committed
+      06) SurfaceFlinger::handleMessageInvalidate()
+        07) // latch a new buffer if available and compute the dirty region.
+        07) SurfaceFlinger::handlePageFlip()
+          08) dirty layer -> Layer::latchBuffer()
+            09) SurfaceFlingerConsumer::updateTexImage()
+          08) // Only continue with the refresh if there is actually new work to do
+          08) return !layersWithQueuedFrames.empty();
+        07) // Returns whether a new buffer has been latched
+      06) SurfaceFlinger::signalRefresh()
+        07) // sends REFRESH message immediately
+        07) MessageQueue::refresh()
+          08) MessageQueue::Handler::dispatchRefresh()
+            09) Looper::sendMessage(MessageQueue::REFRESH)
+
+next loop:
+case REFRESH:
+03) Looper::pollOnce(-1)
+  04) epoll_wait
+  04) MessageQueue::Handler::handleMessage(MessageQueue::REFRESH)
+    05) SurfaceFlinger::onMessageReceived(MessageQueue::REFRESH)
+      06) SurfaceFlinger::handleMessageRefresh()
+        07) SurfaceFlinger::preComposition();
+        07) SurfaceFlinger::rebuildLayerStacks();
+        07) SurfaceFlinger::setUpHWComposer();
+        07) SurfaceFlinger::doDebugFlashRegions();
+        07) SurfaceFlinger::doComposition();
+        07) SurfaceFlinger::postComposition();
+```
+
+TRANSACTION 消息会在客户端发送 CaptureScreen 请求时触发。相关的处理流程和 INVALIDATE 消息处理的一段代码一样：
+```C++
+case TRANSACTION:
+03) Looper::pollOnce(-1)
+  04) epoll_wait
+  04) MessageQueue::Handler::handleMessage(MessageQueue::TRANSACTION)
+    05) SurfaceFlinger::onMessageReceived(MessageQueue::TRANSACTION)
+      06) handleMessageTransaction()
+        07) SurfaceFlinger::handleTransaction()
+          08) SurfaceFlinger::handleTransactionLocked()
+            09) Traversal of the children, perform the transaction for each of them if needed
+            09) Perform display own transactions if needed
+            09) Walk through all the layers in currentLayers, and update their transform hint.
+            09) Perform our own transaction if needed
+            09) some layers might have been removed, so we need to update the regions they're exposing.
+            09) SurfaceFlinger::commitTransaction()
+              10) // Notify removed layers now that they can't be drawn from
+              10) mLayersPendingRemoval[i]->onRemoved();
+              10) Condition::broadcast()
+          08) // here the transaction has been committed
+```
+
+我们这里主要关注页面更新流程算法和合成操作流程算法：
+* handleMessageInvalidate()
+* handleMessageRefresh()
+
+handleMessageInvalidate() 方法的调用流程如下：
+```C++
+06) SurfaceFlinger::handleMessageInvalidate()
+  07) // latch a new buffer if available and compute the dirty region.
+  07) SurfaceFlinger::handlePageFlip()
+    08) dirty layer -> Layer::latchBuffer()
+      09) SurfaceFlingerConsumer::updateTexImage()
+    08) // Only continue with the refresh if there is actually new work to do
+    08) return !layersWithQueuedFrames.empty();
+  07) // Returns whether a new buffer has been latched
+```
+
+handleMessageRefresh() 方法的调用流程如下：
+```C++
+06) SurfaceFlinger::handleMessageRefresh()
+  07) SurfaceFlinger::preComposition();     //合成前的准备
+  07) SurfaceFlinger::rebuildLayerStacks(); //重新构建 Layer 栈: z-order
+  07) SurfaceFlinger::setUpHWComposer();    //HWComposer的设定
+  07) SurfaceFlinger::doDebugFlashRegions();//显示调试信息
+  07) SurfaceFlinger::doComposition();      //正式合成工作
+  07) SurfaceFlinger::postComposition();    //合成的后期工作
+```
+
+## Rect 类与 Region 类的功能
+
+## 页面更新流程算法
+
+## 合成操作流程算法
+
 
 如果超时了怎么办？
 
