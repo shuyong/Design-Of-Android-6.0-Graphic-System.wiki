@@ -1,6 +1,6 @@
 [[_TOC_]]
 
-# SurfaceFlinger 的总体设计
+= SurfaceFlinger 的总体设计 =
 
 如果有谁研读 SurfaceFlinger 程序的代码，不被里面众多庞杂臃肿的类，还有类与类之间迷宫一样相互调用的关系所迷惑，那他就没有认真读代码。
 
@@ -237,9 +237,9 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 
 总之，像 SurfaceFlinger 这样有着复杂需求的大程序里，要根据应用特点，需要应用多种设计模式，才能可靠高效地实现需求。
 
-# SurfaceFlinger 类的设计
+= SurfaceFlinger 类的设计 =
 
-## SurfaceFlinger 类的切分
+== SurfaceFlinger 类的切分 ==
 
 对象分为主动对象和被动对象，主动对象内部包含一个线程，可以自动完成动作或改变状态，而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
 
@@ -252,12 +252,12 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 
 SurfaceFlinger Component Diagram ???
 
-# HWComposer 类的设计
+= HWComposer 类的设计 =
 
-# RenderEngine 类的设计
+= RenderEngine 类的设计 =
 
 
-# 合成流程中的算法
+= 合成流程中的算法 =
 
 这里简单回顾在 Main thread 中合成操作相关的消息处理流程，就是为了处理这3个消息：
 * INVALIDATE
@@ -381,11 +381,11 @@ handleMessageRefresh() 方法的调用流程如下：
   07) SurfaceFlinger::postComposition();    //合成的后期工作
 ```
 
-## Rect 类与 Region 类的功能
+== Rect 类与 Region 类的功能 ==
 
-## 页面更新流程算法
+== 页面更新流程算法 ==
 
-## 合成操作流程算法
+== 合成操作流程算法 ==
 
 
 如果超时了怎么办？
