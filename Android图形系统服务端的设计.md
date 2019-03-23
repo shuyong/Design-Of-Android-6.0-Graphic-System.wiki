@@ -1,12 +1,12 @@
 [[_TOC_]]
 
-= SurfaceFlinger 的总体设计 =
+# SurfaceFlinger 的总体设计 #
 
 如果有谁研读 SurfaceFlinger 程序的代码，不被里面众多庞杂臃肿的类，还有类与类之间迷宫一样相互调用的关系所迷惑，那他就没有认真读代码。
 
 要想分析 SurfaceFlinger 程序的设计，从进程/线程间的消息流动，以及基于模式(pattern)的设计这两方面入手，也许能找到一条出路。
 
-## SurfaceFlinger 中消息与传递路径
+## SurfaceFlinger 中消息与传递路径 ##
 
 SurfaceFlinger 程序的总体设计，是按照 Active Object 模式进行设计的。其中的 MessageQueue 类，就是内部消息汇总和分发的地方，也就是开发者常说的消息泵(message pump)。
 
@@ -93,7 +93,7 @@ SurfaceFlinger 主线程中的代码的最主要的功能就是合成 Layer，�
 MessageBase 接口(Interface)的抽象处理流程的序列图如下：
 ![MessageBase Sequence Diagram](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Message%20Base%20Sequence%20Diagram.svg)
 
-## 按照 Active Object 模式进行设计
+## 按照 Active Object 模式进行设计 ##
 
 根据[[Java多线程编程实战指南（设计模式篇）](http://www.broadview.com.cn/book/506)]一书第8章的描述，Active Object 模式的主要参与者和职责如下：
 * Proxy: 负责对外暴露异步方法接口。
@@ -136,7 +136,7 @@ Active Object 模式的主要参与者的常见调用序列如下：
 
 在 SurfaceFlinger 程序里应用到的 Active Object 模式，是一个根据其应用特点高度定制的 Active Object 模式。在上表里的角色划分可知，有些类在不同的路径中有不同的角色。在 SurfaceFlinger 程序中整个 Active Object 模式的设计，大概有3种模型。
 
-### VSYNC 消息的处理流程
+### VSYNC 消息的处理流程 ###
 
 VSYNC 消息的处理流程不是很明显的 Active Object 模式。但是从设计中也可以看到线程的相互间的影响和消息的串联触发关系。
 
@@ -156,7 +156,7 @@ VSYNC 相关的类的关系图：
 VSYNC 相关的类的调用序列图：
 ![Active Object Sequence Diagram - EventThread](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Sequence%20Diagram%20-%20EventThread.svg)
 
-### 内部消息的处理流程
+### 内部消息的处理流程 ###
 
 内部消息的处理流程不是很典型的 Active Object 模式。但是从设计中也可以看到消息的串联触发关系，以及批量处理事务(Commit transaction)的时机，也就是处理外部消息的时机，是在 VSYNC 消息到达之后。
 
@@ -176,7 +176,7 @@ VSYNC 相关的类的调用序列图：
 内部消息相关的类的调用序列图：
 ![Active Object Sequence Diagram - internal](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20Sequence%20Diagram%20-%20internal.svg)
 
-### 外部消息的处理流程
+### 外部消息的处理流程 ###
 
 跨进程的外部消息的处理流程，也就是事务(transaction)处理流程，是异步处理流程，是最经典的 Active Object 模式。
 
@@ -198,7 +198,7 @@ VSYNC 相关的类的调用序列图：
 外部消息相关的类的调用序列图如下：
 ![Active Object Sequence Diagram - SurfaceComposerClient](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/blob/master/image/server-design/Active%20Object%20%20Sequence%20Diagram%20-%20SurfaceComposerClient.svg)
 
-## 架构设计与组合模式
+## 架构设计与组合模式 ##
 
 在 SurfaceFlinger 程序里应用了 Active Object 设计模式，主要是考虑到以下几点：
 * 在 SurfaceFlinger 程序里最主要的功能就是合成各层的内容。同时这也是最耗时的功能。在操作过程中不可打断，否则显示内容会出问题。
@@ -237,9 +237,9 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 
 总之，像 SurfaceFlinger 这样有着复杂需求的大程序里，要根据应用特点，需要应用多种设计模式，才能可靠高效地实现需求。
 
-= SurfaceFlinger 类的设计 =
+# SurfaceFlinger 类的设计 #
 
-== SurfaceFlinger 类的切分 ==
+## SurfaceFlinger 类的切分 ##
 
 对象分为主动对象和被动对象，主动对象内部包含一个线程，可以自动完成动作或改变状态，而一般的被动对象只能通过被其他对象调用才有所作为。在多线程程序中，经常把一个线程封装到主动对象里面。
 
@@ -252,12 +252,12 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 
 SurfaceFlinger Component Diagram ???
 
-= HWComposer 类的设计 =
+# HWComposer 类的设计 #
 
-= RenderEngine 类的设计 =
+# RenderEngine 类的设计 #
 
 
-= 合成流程中的算法 =
+# 合成流程中的算法 #
 
 这里简单回顾在 Main thread 中合成操作相关的消息处理流程，就是为了处理这3个消息：
 * INVALIDATE
@@ -381,11 +381,11 @@ handleMessageRefresh() 方法的调用流程如下：
   07) SurfaceFlinger::postComposition();    //合成的后期工作
 ```
 
-== Rect 类与 Region 类的功能 ==
+## Rect 类与 Region 类的功能 ##
 
-== 页面更新流程算法 ==
+## 页面更新流程算法 ##
 
-== 合成操作流程算法 ==
+## 合成操作流程算法 ##
 
 
 如果超时了怎么办？
