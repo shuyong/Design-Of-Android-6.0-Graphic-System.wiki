@@ -229,19 +229,22 @@ Active Object 模式属于并发设计模式(Design Patterns for Concurrency)，
 * 另外，根据显示是由 VSYNC 信号驱动的特点，协调生产端和消费端的速率，使得两端趋向于同步错位运行。这就是编舞者(Choreographer)项目的目标。
 
 从这里也可以看到[[实际项目里相位偏移量的设置](https://github.com/shuyong/Design-Of-Android-6.0-Graphic-System/wiki/Android%E7%9A%84%E5%9B%BE%E5%BD%A2%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%80%BB%E4%BD%93%E8%AE%BE%E8%AE%A1#%E5%AE%9E%E9%99%85%E9%A1%B9%E7%9B%AE%E9%87%8C%E7%9B%B8%E4%BD%8D%E5%81%8F%E7%A7%BB%E9%87%8F%E7%9A%84%E8%AE%BE%E7%BD%AE)]一节中所讨论的 SurfaceFlinger 程序的合成操作要先于 Application 程序的渲染操作启动的合理性：
-* 在 Loop N，HW_VSYNC 信号到达，HWComposer 模块底层将 Loop N-1 中合成好的 framebuffer 送到显示设备上。
-* HW_VSYNC 信号过了 sfVsyncPhaseOffsetNs 纳秒，SurfaceFlinger 程序收到 VSYNC-sf 消息，开始进行合成操作。
+* N# HW_VSYNC 信号到达，HWComposer 模块底层将 Loop N-1 中合成好的 framebuffer N-1 送到显示设备上。
+* HW_VSYNC 信号过了 sfVsyncPhaseOffsetNs 纳秒，SurfaceFlinger 程序收到 VSYNC-sf 消息，开始 Loop N，进行合成操作。
   + 从 Loop N-1 看，大多数 Application 程序已经完成了上一帧的渲染操作，在 Binder thread 中开始提交新帧。所以没有多少用户在竞争 GPU。
   + 从当前看，HWComposer 模块底层应该已经向底层硬件提交了显示申请，不会多用 CPU。
   + 合成分成两个阶段。第一阶段是部分 Layer 采用 GPU 进行合成。这时候 SurfaceFlinger 程序的 Main thread 是最主要的 CPU 和 GPU 的用户。
 * HW_VSYNC 信号过了 vsyncPhaseOffsetNs 纳秒，各个 Application 程序收到 VSYNC-app 消息，开始进行渲染操作。
   + 因为 vsyncPhaseOffsetNs 晚于 sfVsyncPhaseOffsetNs 启动，所以这时候 SurfaceFlinger 程序采用 GPU 进行合成的任务应该完成了部分，Application 程序可以竞争到一些 GPU 资源。
-  + 很快，SurfaceFlinger 程序的合成任务进入第二阶段，采用 HWComposer 模块合成剩下的 Layer。
+  + 接着，SurfaceFlinger 程序的合成任务进入第二阶段，采用 HWComposer 模块合成剩下的 Layer。
   + 这时候 GPU 资源主要由 Application 程序使用。而 HWComposer 模块应该完成了显示工作，可以交给 Main thread 用来进行合成工作。
+* SurfaceFlinger 程序必须在 N+1# HW_VSYNC 信号到达前完成 framebuffer N 的合成工作。它的合成时间有
+  + `16666667 - sfVsyncPhaseOffsetNs` 纳秒
+  + 需要让这个值尽可能的大，以便 SurfaceFlinger 程序有更多的时间进行合成。
 * 对于 Application 程序程序来说，当前渲染的 frame 要想在 Loop N+1 时能提交合成，它的渲染时间有
   + `16666667 - (vsyncPhaseOffsetNs - sfVsyncPhaseOffsetNs)` 纳秒
   + 需要让这个值尽可能的大，以便 Application 程序有更多的时间进行渲染。
-  + 所以这两个相位偏移量的选择真是煞费苦心。需要选择很多场景做很多实验，然后要通盘考虑才行。
+* 所以这两个相位偏移量的选择真是煞费苦心。需要选择很多场景做很多实验，然后要通盘考虑才行。
 * 所以，在一个 VSYNC 事件中，显示操作先于合成操作，合成操作先于渲染操作，显示设备开始显示帧 N，SurfaceFlinger 开始为帧 N+1 合成窗口，应用处理等待的输入并生成帧 N+2。这是一个负载均衡的、合理的、可长期运转的方案。
 
 另外，在 SurfaceFlinger 程序的实现细节上，还应用了几种设计模式：
