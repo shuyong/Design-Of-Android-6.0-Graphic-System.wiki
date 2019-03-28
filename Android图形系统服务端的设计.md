@@ -78,7 +78,7 @@ SurfaceFlinger 主线程中的代码的最主要的功能就是合成 Layer，�
 | 3   | ISurfaceComposer::captureScreen()         | MessageQueue::TRANSACTION       | MessageCaptureScreen     |
 
 * 当 Surface 调用 queueBuffer() 提交新帧的时候，SurfaceFlinger 不是立刻将新帧绘制到显示屏幕上，而是等待下一个 VSYNC 信号到达才开始合成和显示操作。在 Binder thread 中，SurfaceFlinger::signalLayerUpdate() 触发的是 EventThread::requestNextVsync() 消息，影响 mSFEventThread。
-* 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 Main thread，MessageQueue::eventReceiver() 收到 DISPLAY_EVENT_VSYNC 消息，就给自己发送 INVALIDATE 消息。
+* 当下一个 VSYNC 信号到达，mSFEventThread 发送消息给 MessageQueue。在 Binder thread，MessageQueue::eventReceiver() 收到 DISPLAY_EVENT_VSYNC 消息，就给 Main thread 发送 INVALIDATE 消息。
 * 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 INVALIDATE 消息，先调用 handleTransaction() 处理客户端的事务请求，再调用 handleMessageInvalidate() 锁定各层当前的 GraphicBuffer，最后调用 signalRefresh() 给自己发送 REFRESH 消息。
 * 在 Main thread，在 SurfaceFlinger 的下一个消息处理循环，收到 REFRESH 消息，就立刻调用 handleMessageRefresh() 对已经锁定的 Layer 进行实际的合成和显示操作。
 * 上述的执行步骤，是一个比较典型的 Command Pattern。
@@ -296,15 +296,13 @@ SurfaceFlinger Component Diagram ???
 
 VSYNC 信号到达后，会进行 INVALIDATE 消息处理，接着会触发 REFRESH 消息，在下一个循环中会进行 REFRESH 消息处理：
 ```C++
-case INVALIDATE:
-03) Looper::pollOnce(-1)
-  04) epoll_wait
-  04) MessageQueue::cb_eventReceiver()
-    05) MessageQueue::eventReceiver()
-      06) MessageQueue::Handler::dispatchInvalidate()
-        07) Looper::sendMessage(MessageQueue::INVALIDATE)
+00) MessageQueue::cb_eventReceiver() - Binder thread
+  01) MessageQueue::eventReceiver(DISPLAY_EVENT_VSYNC)
+    02) MessageQueue::Handler::dispatchInvalidate()
+      03) Looper::sendMessage(MessageQueue::INVALIDATE)
 
-next loop:
+next loop: - Main thread
+case INVALIDATE:
 03) Looper::pollOnce(-1)
   04) epoll_wait
   04) MessageQueue::Handler::handleMessage(MessageQueue::INVALIDATE)
@@ -336,7 +334,7 @@ next loop:
           08) MessageQueue::Handler::dispatchRefresh()
             09) Looper::sendMessage(MessageQueue::REFRESH)
 
-next loop:
+next loop: - Main thread
 case REFRESH:
 03) Looper::pollOnce(-1)
   04) epoll_wait
